@@ -5,6 +5,34 @@ shows camper levelling and experimental solar and propane telemetry locally
 and serves the same information to nearby browsers without a companion app
 or cloud service.
 
+## Install CamperHub
+
+Install CamperHub on the phone mounted in your camper. A Pixel 3 running
+Android 12 is the intended device; other devices need Android 12 or newer
+and compatible orientation sensors. Phones and tablets used only to view the
+dashboard do not need the app.
+
+1. On the camper phone, open the
+   [latest GitHub release](https://github.com/NickDrouin/camperhub/releases/latest).
+   Internet access is needed to download the app, but not for normal use.
+2. Expand **Assets** if needed, then download the file named
+   `CamperHub-v<version>.apk`. Do not download the source-code archives or
+   the `.sha256` checksum file as the app.
+3. Open the downloaded APK from your browser or Downloads app. If Android
+   asks, allow that app to install unknown apps, then select **Install**.
+   You can turn that permission off again afterward. Download APKs only
+   from the project's release page.
+4. Open CamperHub. On Android 17 or newer, grant local network access when
+   prompted. To use solar or propane devices, grant Nearby devices access
+   on the camper phone when requested. Continue with
+   [Use the appliance](#use-the-appliance) below.
+
+For updates, download and install the newer release APK the same way;
+settings should remain in place when the signing key matches. If Android
+rejects an update, do not uninstall the existing app without first preserving
+your settings and calibration: a debug build or an APK signed with a
+different key cannot normally be updated in place.
+
 **Status:** Version 1.1.1 is functionally tested, but not field-tested.
 Levelling, the telemetry framework, Rover/BT-1 solar and Mopeka propane
 monitoring are implemented, with hardware and field validation still
