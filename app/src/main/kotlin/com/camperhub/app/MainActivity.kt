@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -46,6 +48,19 @@ class MainActivity : AppCompatActivity() {
     private var server: CamperHubService? = null
     private var stateJob: Job? = null
     private var imageCallback: ValueCallback<Array<Uri>>? = null
+    private var currentPage: String? = null
+    private val webBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val history = webView.copyBackForwardList()
+            val destinations = if (currentPage == "/qr") setOf("/", "/settings") else setOf("/")
+            val previous = (history.currentIndex - 1 downTo 0).firstOrNull { index ->
+                localPath(history.getItemAtIndex(index).url) in destinations
+            }
+            isEnabled = false
+            if (previous != null) webView.goBackOrForward(previous - history.currentIndex)
+            else webView.loadUrl("http://localhost:8080/")
+        }
+    }
     private val chooseImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         imageCallback?.onReceiveValue(uri?.let { arrayOf(it) })
         imageCallback = null
@@ -101,6 +116,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                    currentPage = localPath(url)
+                    webBack.isEnabled = currentPage in setOf("/settings", "/level", "/qr")
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val current = view.url?.let(Uri::parse)
                     val target = request.url
@@ -124,6 +144,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        onBackPressedDispatcher.addCallback(this, webBack)
         mountButton = Button(this).apply { setOnClickListener { onMountClick() } }
         levelButton = Button(this).apply {
             setText(R.string.calibrate_level)
@@ -158,6 +179,11 @@ class MainActivity : AppCompatActivity() {
         updateControls(null)
         if (hasLocalNetworkPermission()) startCamperHubService()
         else showLocalNetworkPermissionRationale()
+    }
+
+    private fun localPath(url: String): String? {
+        val page = Uri.parse(url)
+        return if (page.scheme == "http" && page.host == "localhost" && page.port == 8080) page.path else null
     }
 
     private fun startCamperHubService() {

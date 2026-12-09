@@ -55,6 +55,8 @@ requiring a levelling redesign.
   thresholds, feature enablement, device management, and telemetry
   disclaimers belong there. Mount setup and Set level appear on the Pixel's
   Settings screen, not on the always-visible dashboard.
+- On the Android host, Back from Settings or the levelling view returns to
+  the dashboard. Back from the QR page returns to Settings when available.
 - Allow local clients to replace the camper illustration with a top-view PNG
   or JPEG and restore the bundled default. The image and levelling overlay
   must update together; transparent images restrict the overlay to the

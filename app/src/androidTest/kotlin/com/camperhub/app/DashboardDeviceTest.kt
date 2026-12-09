@@ -10,15 +10,18 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.pressBackUnconditionally
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.Lifecycle
 import org.json.JSONObject
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,6 +94,53 @@ class DashboardDeviceTest {
         }
     }
 
+    @Test
+    fun backReturnsToDashboardFromSettingsAndLevelling() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            openSettings(scenario)
+            pressBackUnconditionally()
+            awaitPage(scenario, "http://localhost:8080/")
+
+            scenario.onActivity { activity ->
+                findWebView(activity.window.decorView)!!.evaluateJavascript(
+                    "document.getElementById('page-link').click()", null
+                )
+            }
+            awaitPage(scenario, "http://localhost:8080/level")
+            pressBackUnconditionally()
+            awaitPage(scenario, "http://localhost:8080/")
+
+            openSettings(scenario)
+            scenario.onActivity { activity ->
+                findWebView(activity.window.decorView)!!.evaluateJavascript(
+                    "document.querySelector('a[href=\"/qr\"]').click()", null
+                )
+            }
+            awaitPage(scenario, "http://localhost:8080/qr")
+            pressBackUnconditionally()
+            awaitPage(scenario, "http://localhost:8080/settings?host=1")
+            pressBackUnconditionally()
+            awaitPage(scenario, "http://localhost:8080/")
+
+            scenario.onActivity { activity ->
+                findWebView(activity.window.decorView)!!.evaluateJavascript(
+                    "document.getElementById('page-link').click()", null
+                )
+            }
+            awaitPage(scenario, "http://localhost:8080/level")
+            scenario.onActivity { activity -> findWebView(activity.window.decorView)!!.clearHistory() }
+            pressBackUnconditionally()
+            awaitPage(scenario, "http://localhost:8080/")
+
+            pressBackUnconditionally()
+            val deadline = SystemClock.elapsedRealtime() + 10_000
+            while (scenario.state == Lifecycle.State.RESUMED && SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(50)
+            }
+            assertNotEquals(Lifecycle.State.RESUMED, scenario.state)
+        }
+    }
+
     private fun findWebView(view: View): WebView? {
         if (view is WebView) return view
         if (view is ViewGroup) {
@@ -106,30 +156,26 @@ class DashboardDeviceTest {
     }
 
     private fun openSettings(scenario: ActivityScenario<MainActivity>) {
-        val deadline = SystemClock.elapsedRealtime() + 10_000
-        var ready = false
-        while (!ready && SystemClock.elapsedRealtime() < deadline) {
-            scenario.onActivity { activity ->
-                val webView = findWebView(activity.window.decorView)
-                ready = webView?.url == "http://localhost:8080/" && webView.progress == 100
-            }
-            if (!ready) Thread.sleep(50)
-        }
-        assertTrue("Dashboard did not load", ready)
+        awaitPage(scenario, "http://localhost:8080/")
         scenario.onActivity { activity ->
             findWebView(activity.window.decorView)!!.evaluateJavascript(
                 "document.querySelector('.settings-link').click()", null
             )
         }
-        ready = false
+        awaitPage(scenario, "http://localhost:8080/settings?host=1")
+    }
+
+    private fun awaitPage(scenario: ActivityScenario<MainActivity>, url: String) {
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        var ready = false
         while (!ready && SystemClock.elapsedRealtime() < deadline) {
             scenario.onActivity { activity ->
                 val webView = findWebView(activity.window.decorView)
-                ready = webView?.url == "http://localhost:8080/settings?host=1" && webView.progress == 100
+                ready = webView?.url == url && webView.progress == 100
             }
             if (!ready) Thread.sleep(50)
         }
-        assertTrue("Settings page did not load", ready)
+        assertTrue("Page did not load: $url", ready)
     }
 
     @Test
