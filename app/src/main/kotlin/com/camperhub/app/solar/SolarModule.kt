@@ -225,7 +225,7 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
         if (!subscribed && now - phaseStarted > TIMEOUT_MS) {
             fail("Bluetooth connection timed out")
         } else if (awaiting && now - lastRequest > TIMEOUT_MS) {
-            fail("Rover response timed out")
+            fail("Solar controller response timed out")
         } else if (subscribed && !awaiting && (lastRequest == 0L || now - lastRequest >= POLL_MS)) {
             request()
         }
@@ -241,7 +241,7 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
             lastRequest = SystemClock.elapsedRealtime()
             characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             characteristic.value = RoverProtocol.readRequest
-            if (!connection.writeCharacteristic(characteristic)) fail("Could not request Rover data")
+            if (!connection.writeCharacteristic(characteristic)) fail("Could not request solar data")
         } catch (error: SecurityException) {
             Log.e(TAG, "Cannot request Rover data", error)
             fail("Bluetooth permission denied")
@@ -273,18 +273,18 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
                 val input = connection.services.flatMap { it.characteristics }.firstOrNull { it.uuid == NOTIFY_CHARACTERISTIC }
                 val descriptor = input?.getDescriptor(CLIENT_CONFIG)
                 if (status != BluetoothGatt.GATT_SUCCESS || output == null || input == null || descriptor == null) {
-                    fail("BT-1 services unavailable")
+                    fail("Solar device services unavailable")
                     return@post
                 }
                 try {
                     if (!connection.setCharacteristicNotification(input, true)) {
-                        fail("Could not enable Rover notifications")
+                        fail("Could not enable solar notifications")
                         return@post
                     }
                     descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                     phaseStarted = SystemClock.elapsedRealtime()
                     if (!connection.writeDescriptor(descriptor)) {
-                        fail("Could not subscribe to Rover notifications")
+                        fail("Could not subscribe to solar notifications")
                         return@post
                     }
                     write = output
@@ -298,7 +298,7 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
         override fun onDescriptorWrite(connection: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             handler.post {
                 if (connection !== gatt || descriptor.uuid != CLIENT_CONFIG) return@post
-                if (status != BluetoothGatt.GATT_SUCCESS) fail("Rover notification subscription failed ($status)")
+                if (status != BluetoothGatt.GATT_SUCCESS) fail("Solar notification subscription failed ($status)")
                 else {
                     subscribed = true
                     lastRequest = 0
@@ -320,7 +320,7 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
                     }
                 } catch (error: IllegalArgumentException) {
                     Log.e(TAG, "Invalid Rover response", error)
-                    fail("Invalid Rover response: ${error.message}")
+                    fail("Invalid solar response; see device logs for details")
                 }
             }
         }
@@ -328,7 +328,7 @@ class SolarModule(private val context: Context) : TelemetryModule<SolarState> {
         override fun onCharacteristicWrite(connection: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             handler.post {
                 if (connection === gatt && characteristic.uuid == WRITE_CHARACTERISTIC && status != BluetoothGatt.GATT_SUCCESS) {
-                    fail("Rover request failed ($status)")
+                    fail("Solar request failed ($status)")
                 }
             }
         }

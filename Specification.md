@@ -48,7 +48,9 @@ requiring a levelling redesign.
 
 - `/` is the permanent dashboard; `/level` is a high-contrast, large-text
   levelling view suitable for the cab and outside the camper. The dashboard
-  presents orientation, relative high/low guidance, and enabled telemetry.
+  presents enabled solar and propane telemetry first, followed by orientation
+  and relative high/low guidance. On landscape screens the normal two-tank
+  telemetry display should fit without scrolling.
 - A gear opens Settings. Network address, mDNS information, QR connection,
   thresholds, feature enablement, device management, and telemetry
   disclaimers belong there. Mount setup and Set level appear on the Pixel's
@@ -93,6 +95,9 @@ The BT-1 is the only available telemetry connection in this installation.
 - Clearly show disconnected, unavailable, and stale readings. Validate
   compatibility and values against the controller or a trusted instrument
   before relying on them.
+- On the dashboard, use a blue Bluetooth symbol for live solar readings and
+  grey for other states; show non-live status text as well. Avoid
+  hardware-specific names in dashboard labels.
 
 ## Propane telemetry
 

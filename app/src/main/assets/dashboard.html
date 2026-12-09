@@ -19,14 +19,37 @@
     .value { font-size: clamp(2.5rem, 12vw, 6rem); font-weight: 700; line-height: 1.2; }
     .status { font-size: clamp(1.4rem, 5vw, 2.5rem); font-weight: 700; }
     .details { color: #c5d5d0; line-height: 1.6; overflow-wrap: anywhere; }
-    .solar { margin-top: 1.25rem; }
-    .solar h2 { margin: 0 0 0.5rem; }
+    .solar { margin-top: 0.75rem; }
+    .solar h2 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.25rem; font-size: 1.2rem; }
     .solar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-    .solar-value { font-size: clamp(1.4rem, 5vw, 2.2rem); font-weight: 700; }
-    .propane { margin-top: 1.25rem; }
-    .propane[role="button"] { cursor: pointer; }
-    .propane h2 { margin: 0 0 0.5rem; }
-    .propane-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .solar-grid .card { padding: 0.75rem; }
+    .solar-value { font-size: clamp(1.3rem, 4vw, 2rem); font-weight: 700; }
+    .metric-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.65rem; }
+    .metric-separator, .estimate { color: #c5d5d0; font-size: 0.85rem; }
+    .connection-icon { width: 1.25rem; height: 1.25rem; color: #9aaba7; }
+    .connection-icon[data-live="true"] { color: #38aaff; }
+    .solar-status, .server-status { margin: 0.4rem 0 0; }
+    .propane { margin-top: 0.75rem; }
+    .propane { cursor: pointer; }
+    .propane-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1rem; }
+    .propane h2 { margin: 0; font-size: 1.2rem; }
+    .propane-heading button { padding: 0; border: 0; background: none; color: #c5d5d0; font: inherit; text-decoration: underline; cursor: pointer; }
+    #propane-action-message, #no-tanks { margin: 0; }
+    .propane-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 0.75rem; margin-top: 0.4rem; }
+    .propane-grid .card { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 0.6rem 0.75rem; }
+    .propane-grid .label { font-size: 1rem; }
+    .propane-grid .details { grid-column: 1 / -1; line-height: 1.3; font-size: 0.85rem; }
+    .propane-grid .details:empty { display: none; }
+    .propane-grid .solar-value[data-estimate="true"]::after { content: " est."; font-size: 0.75rem; color: #c5d5d0; }
+    .tank-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; }
+    .tank-meta [hidden] { display: none; }
+    .tank-age, .tank-battery { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .clock-icon { width: 0.8rem; height: 0.8rem; border: 1.5px solid currentColor; border-radius: 50%; position: relative; box-sizing: border-box; }
+    .clock-icon::after { content: ""; position: absolute; left: 44%; top: 16%; width: 30%; height: 35%; border-left: 1px solid; border-bottom: 1px solid; }
+    .battery-icon { width: 1.1rem; height: 0.65rem; border: 1.5px solid currentColor; border-radius: 2px; padding: 1px; box-sizing: border-box; position: relative; }
+    .battery-icon::after { content: ""; position: absolute; left: 100%; top: 25%; width: 2px; height: 50%; background: currentColor; }
+    .battery-fill { display: block; height: 100%; background: currentColor; }
+    .tank-battery[data-low="true"] { color: #ffb269; font-weight: 700; }
     .camper-panel { display: flex; align-items: center; gap: 1.5rem; margin-top: 1rem; }
     .camper-image { position: relative; flex: 0 0 min(36vw, 12.5rem); }
     .camper-image img { display: block; width: 100%; height: auto; }
@@ -53,6 +76,7 @@
     body.level .propane { display: none; }
     body.level .settings-link { display: none; }
     @media (orientation: landscape) {
+      body:not(.level) .overview { display: contents; }
       .overview {
         height: calc(100vh - 2rem);
         min-height: min-content;
@@ -92,6 +116,34 @@
 <main>
   <div class="overview">
   <header><h1 id="title">CAMPER STATUS</h1><nav><a id="page-link" href="/level">Levelling view</a><a class="settings-link" href="/settings" aria-label="Settings" title="Settings">&#9881;</a></nav></header>
+  <p class="details server-status" id="server" role="status">Connecting to server...</p>
+  <section class="solar" id="solar-panel" aria-label="Solar and battery telemetry">
+    <div class="solar-grid">
+      <div class="card">
+        <h2>Solar
+          <svg id="solar-connection" class="connection-icon" data-live="false" role="img" aria-label="Solar connection: waiting for status" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 6 17 18 12 22V2l5 4L7 18"/>
+          </svg>
+        </h2>
+        <div class="metric-values solar-value">
+          <span id="solar-watts" title="Solar power">--</span><span class="metric-separator" aria-hidden="true">|</span><span id="solar-amps" title="Solar controller charging current">--</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Battery</h2>
+        <div class="metric-values solar-value">
+          <span id="solar-volts" title="Battery voltage">--</span><span class="metric-separator" aria-hidden="true">|</span><span><span id="solar-percent" title="Solar controller battery estimate">--</span> <span class="estimate">est.</span></span>
+        </div>
+      </div>
+    </div>
+    <p class="details solar-status" id="solar-status" role="status">Waiting for solar status...</p>
+  </section>
+  <section class="propane" id="propane-panel" aria-label="Propane tanks">
+    <div class="propane-heading"><h2>Propane</h2><button class="details" id="propane-scan-status" type="button">Tap to refresh</button></div>
+    <p class="details" id="propane-action-message" role="status"></p>
+    <p class="details" id="no-tanks" hidden>No tanks added. Add one in Settings.</p>
+    <div class="propane-grid" id="propane-tanks"></div>
+  </section>
   <div class="orientation">
     <section class="readings" aria-label="Camper orientation">
       <div class="card"><div class="label">PITCH</div><div class="value" id="pitch">--</div></div>
@@ -115,24 +167,6 @@
     </section>
   </div>
   </div>
-  <section class="solar" id="solar-panel" aria-label="Rover solar telemetry">
-    <h2>Solar &amp; battery</h2>
-    <p id="solar-status" role="status">Waiting for solar status...</p>
-    <div class="solar-grid">
-      <div class="card"><div class="label">Solar input</div><div class="solar-value" id="solar-watts">--</div></div>
-      <div class="card"><div class="label">Rover charging current</div><div class="solar-value" id="solar-amps">--</div></div>
-      <div class="card"><div class="label">Battery voltage</div><div class="solar-value" id="solar-volts">--</div></div>
-      <div class="card"><div class="label">Rover battery estimate</div><div class="solar-value" id="solar-percent">--</div></div>
-    </div>
-  </section>
-  <section class="propane" id="propane-panel" role="button" tabindex="0" aria-label="Propane tanks. Tap to refresh.">
-    <h2>Propane</h2>
-    <p id="propane-scan-status">Tap to refresh</p>
-    <p id="propane-action-message" role="status"></p>
-    <p id="no-tanks" hidden>No tanks added. Add one in Settings.</p>
-    <div class="propane-grid" id="propane-tanks"></div>
-  </section>
-  <p class="details" id="server" role="status">Connecting to server...</p>
 </main>
 <script src="/overlay.js"></script>
 <script>
@@ -192,25 +226,31 @@
   }
   function showSolar(solar) {
     const labels = {
-      not_configured: "Select a BT-1 in Settings.",
+      not_configured: "Select a solar device in Settings.",
       permission_required: "Nearby devices permission required on the host device.",
       bluetooth_off: "Bluetooth is off or unavailable on the host device.",
-      connecting: "Connecting to the BT-1...",
-      disconnected: "BT-1 disconnected; retrying.",
+      connecting: "Connecting to solar...",
+      disconnected: "Solar disconnected; retrying.",
       stale: "Solar readings are stale.",
       stopped: "Solar monitoring stopped.",
-      live: "Rover connected"
+      live: "Receiving solar readings"
     };
     const status = solar && labels[solar.status] ? labels[solar.status] : "Solar status unavailable";
-    byId("solar-status").textContent = status + (solar && solar.detail ? " " + solar.detail : "");
     const live = solar && solar.status === "live";
+    const description = status + (solar && solar.detail ? " " + solar.detail : "");
+    byId("solar-status").textContent = description;
+    byId("solar-status").hidden = !!live;
+    const connection = byId("solar-connection");
+    connection.dataset.live = String(!!live);
+    connection.setAttribute("aria-label", "Solar connection: " + description);
+    connection.setAttribute("title", description);
     function value(field, digits, unit) {
       const number = live && solar[field];
       return typeof number === "number" && Number.isFinite(number) ? number.toFixed(digits) + unit : "--";
     }
-    byId("solar-watts").textContent = value("solarWatts", 0, " W");
-    byId("solar-amps").textContent = value("chargingAmps", 2, " A");
-    byId("solar-volts").textContent = value("batteryVolts", 1, " V");
+    byId("solar-watts").textContent = value("solarWatts", 0, "W");
+    byId("solar-amps").textContent = value("chargingAmps", 2, "A");
+    byId("solar-volts").textContent = value("batteryVolts", 1, "V");
     byId("solar-percent").textContent = value("batteryPercent", 0, "%");
   }
   let tankSignature = null;
@@ -225,7 +265,7 @@
       stale: "No recent sensor broadcast.",
       unreliable: "Reading quality too low.",
       stopped: "Monitoring stopped.",
-      live: "Sensor reading available."
+      live: "Live."
     };
     const tanks = propane && Array.isArray(propane.tanks) ? propane.tanks : [];
     const signature = JSON.stringify(tanks.map(tank => tank.id));
@@ -239,12 +279,38 @@
         card.className = "card";
         const fields = {};
         for (const [key, css] of [["label", "label"], ["level", "solar-value"], ["status", "details"],
-                                  ["battery", "details"], ["temperature", "details"]]) {
+                                  ["meta", "details tank-meta"]]) {
           fields[key] = document.createElement("div");
           fields[key].className = css;
           card.appendChild(fields[key]);
         }
-        fields.label.textContent = "Tank " + (index + 1) + " estimate";
+        fields.label.textContent = "Tank " + (index + 1);
+        fields.age = document.createElement("span");
+        fields.age.className = "tank-age";
+        fields.age.setAttribute("role", "img");
+        const clock = document.createElement("span");
+        clock.className = "clock-icon";
+        clock.setAttribute("aria-hidden", "true");
+        fields.ageText = document.createElement("span");
+        fields.age.appendChild(clock);
+        fields.age.appendChild(fields.ageText);
+        fields.meta.appendChild(fields.age);
+        fields.battery = document.createElement("span");
+        fields.battery.className = "tank-battery";
+        fields.battery.setAttribute("role", "img");
+        const batteryIcon = document.createElement("span");
+        batteryIcon.className = "battery-icon";
+        batteryIcon.setAttribute("aria-hidden", "true");
+        fields.batteryFill = document.createElement("span");
+        fields.batteryFill.className = "battery-fill";
+        batteryIcon.appendChild(fields.batteryFill);
+        fields.batteryText = document.createElement("span");
+        fields.battery.appendChild(batteryIcon);
+        fields.battery.appendChild(fields.batteryText);
+        fields.meta.appendChild(fields.battery);
+        fields.temperature = document.createElement("span");
+        fields.temperature.setAttribute("role", "img");
+        fields.meta.appendChild(fields.temperature);
         tankElements.set(tank.id, fields);
         container.appendChild(card);
       }
@@ -253,19 +319,34 @@
     for (const tank of tanks) {
       const fields = tankElements.get(tank.id);
       const status = tank && labels[tank.status] ? labels[tank.status] : "Propane status unavailable.";
-      const age = tank && typeof tank.ageSeconds === "number" && Number.isFinite(tank.ageSeconds)
-        ? " Updated " + Math.floor(tank.ageSeconds / 60) + " min ago." : "";
-      fields.status.textContent = status + age +
+      const age = tank && typeof tank.ageSeconds === "number" && Number.isFinite(tank.ageSeconds) && tank.ageSeconds >= 0
+        ? Math.floor(tank.ageSeconds / 60) : null;
+      fields.status.textContent = (tank.status === "live" && age !== null ? "" : status) +
         (tank && tank.status === "scan_error" && propane.detail ? " " + propane.detail : "");
       const received = tank && ["live", "unreliable"].includes(tank.status);
-      fields.level.textContent = tank && tank.status === "live" &&
-        typeof tank.levelPercent === "number" && Number.isFinite(tank.levelPercent) ? tank.levelPercent + "%" : "--";
+      const level = tank && tank.status === "live" &&
+        typeof tank.levelPercent === "number" && Number.isFinite(tank.levelPercent) ? tank.levelPercent : null;
+      fields.level.textContent = level === null ? "--" : level + "%";
+      fields.level.dataset.estimate = String(level !== null);
+      fields.level.setAttribute("aria-label", level === null ? "Tank level unavailable" : "Estimated tank level: " + level + "%");
+      fields.age.hidden = age === null;
+      fields.ageText.textContent = age === null ? "" : age + " min";
+      fields.age.setAttribute("aria-label", age === null ? "Reading age unavailable"
+        : "Reading received " + age + (age === 1 ? " minute ago" : " minutes ago"));
       const battery = received && tank.batteryPercent;
-      fields.battery.textContent = typeof battery === "number" && Number.isFinite(battery)
-        ? (battery <= 20 ? "Sensor battery LOW: " : "Sensor battery: ") + battery + "% (estimated)" : "";
+      const hasBattery = typeof battery === "number" && Number.isFinite(battery) && battery >= 0 && battery <= 100;
+      fields.battery.hidden = !hasBattery;
+      fields.battery.dataset.low = String(hasBattery && battery <= 20);
+      fields.batteryFill.style.width = hasBattery ? battery + "%" : "0%";
+      fields.batteryText.textContent = hasBattery ? battery + "%" + (battery <= 20 ? " LOW" : "") : "";
+      fields.battery.setAttribute("aria-label", hasBattery
+        ? "Sensor battery estimate: " + battery + "%" + (battery <= 20 ? ", low" : "") : "Sensor battery unavailable");
       const temperature = received && tank.temperatureC;
-      fields.temperature.textContent = typeof temperature === "number" && Number.isFinite(temperature)
-        ? "Sensor temperature: " + temperature + "\u00b0C" : "";
+      const hasTemperature = typeof temperature === "number" && Number.isFinite(temperature);
+      fields.temperature.hidden = !hasTemperature;
+      fields.temperature.textContent = hasTemperature ? temperature + "\u00b0C" : "";
+      fields.temperature.setAttribute("aria-label", hasTemperature
+        ? "Sensor temperature: " + temperature + " degrees Celsius" : "Sensor temperature unavailable");
     }
   }
   function show(data) {
@@ -284,8 +365,10 @@
     byId("roll").textContent = angle(data.roll);
     byId("state").textContent = labels[data.state] || "Unknown sensor state";
     byId("server").textContent = "Server connected";
+    byId("server").hidden = true;
   }
   function disconnected() {
+    byId("server").hidden = false;
     byId("server").textContent = lastUpdate
       ? "Reconnecting... Last readings may be outdated."
       : "Reconnecting...";
@@ -303,9 +386,6 @@
     }
   }
   byId("propane-panel").addEventListener("click", refreshPropane);
-  byId("propane-panel").addEventListener("keydown", event => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); refreshPropane(); }
-  });
   let socket;
   let pollTimer;
   let retryTimer;

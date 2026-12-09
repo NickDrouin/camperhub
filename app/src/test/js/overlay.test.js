@@ -7,8 +7,9 @@ const { camperOverlay } = require("../../main/assets/overlay.js");
 
 function element() {
   return {
-    textContent: "", children: [], style: {}, dataset: {},
+    textContent: "", children: [], style: {}, dataset: {}, attributes: {},
     addEventListener() {},
+    setAttribute(name, value) { this.attributes[name] = value; },
     appendChild(child) { this.children.push(child); },
     replaceChildren() { this.children = []; }
   };
@@ -55,7 +56,7 @@ test("overlay severity follows live state and clears when readings become unavai
   const document = {
     querySelector: () => overlay,
     querySelectorAll: () => corners,
-    getElementById: id => elements[id] || (elements[id] = { textContent: "", addEventListener() {} })
+    getElementById: id => elements[id] || (elements[id] = element())
   };
   const context = vm.createContext({
     camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
@@ -79,14 +80,14 @@ test("overlay severity follows live state and clears when readings become unavai
   assert.ok(corners.every(corner => corner.dataset.level === "neutral"));
 });
 
-test("solar values display only for live data, including real zero values", () => {
+test("solar values and connection status distinguish live, stale and disconnected data", () => {
   const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
   const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
   const elements = {};
   const document = {
     querySelector: () => element(),
     querySelectorAll: () => [],
-    getElementById: id => elements[id] || (elements[id] = { textContent: "", addEventListener() {} })
+    getElementById: id => elements[id] || (elements[id] = element())
   };
   const context = vm.createContext({
     camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
@@ -94,10 +95,17 @@ test("solar values display only for live data, including real zero values", () =
   });
   vm.runInContext(script, context);
   vm.runInContext('showSolar({status:"live", solarWatts:0, chargingAmps:2.5, batteryVolts:13.4, batteryPercent:null})', context);
-  assert.equal(elements["solar-watts"].textContent, "0 W");
-  assert.equal(elements["solar-amps"].textContent, "2.50 A");
-  assert.equal(elements["solar-volts"].textContent, "13.4 V");
+  assert.equal(elements["solar-watts"].textContent, "0W");
+  assert.equal(elements["solar-amps"].textContent, "2.50A");
+  assert.equal(elements["solar-volts"].textContent, "13.4V");
   assert.equal(elements["solar-percent"].textContent, "--");
+  assert.equal(elements["solar-connection"].dataset.live, "true");
+  assert.equal(elements["solar-status"].hidden, true);
+  vm.runInContext('showSolar({status:"stale", solarWatts:100})', context);
+  assert.equal(elements["solar-watts"].textContent, "--");
+  assert.equal(elements["solar-connection"].dataset.live, "false");
+  assert.equal(elements["solar-status"].hidden, false);
+  assert.match(elements["solar-connection"].attributes["aria-label"], /stale/);
   vm.runInContext('showSolar({status:"disconnected", solarWatts:100, detail:"Lost connection"})', context);
   assert.equal(elements["solar-watts"].textContent, "--");
   assert.match(elements["solar-status"].textContent, /Lost connection/);
@@ -118,23 +126,38 @@ test("propane levels distinguish live, unreliable and stale readings", () => {
     WebSocket: class {}, setInterval: () => 1, console
   });
   vm.runInContext(script, context);
-  vm.runInContext('showPropane({tanks:[{id:1,status:"live",levelPercent:0,batteryPercent:15,temperatureC:0},{id:2,status:"unreliable",levelPercent:50,batteryPercent:80},{id:3,status:"waiting"}]})', context);
+  vm.runInContext('showPropane({tanks:[{id:1,status:"live",levelPercent:0,batteryPercent:15,temperatureC:0,ageSeconds:119},{id:2,status:"unreliable",levelPercent:50,batteryPercent:80,ageSeconds:0},{id:3,status:"waiting"}]})', context);
   const cards = elements["propane-tanks"].children;
   assert.equal(cards.length, 3);
   assert.equal(cards[0].children[1].textContent, "0%");
-  assert.match(cards[0].children[3].textContent, /LOW/);
-  assert.equal(cards[0].children[4].textContent, "Sensor temperature: 0°C");
+  assert.equal(cards[0].children[1].dataset.estimate, "true");
+  const [age, battery, temperature] = cards[0].children[3].children;
+  assert.equal(age.children[1].textContent, "1 min");
+  assert.match(age.attributes["aria-label"], /1 minute ago/);
+  assert.equal(battery.children[0].children[0].style.width, "15%");
+  assert.equal(battery.children[1].textContent, "15% LOW");
+  assert.match(battery.attributes["aria-label"], /low/);
+  assert.equal(temperature.textContent, "0°C");
+  assert.match(temperature.attributes["aria-label"], /Sensor temperature/);
   assert.equal(cards[1].children[1].textContent, "--");
   assert.match(cards[1].children[2].textContent, /quality/);
-  vm.runInContext('showPropane({tanks:[{id:1,status:"stale",levelPercent:50,batteryPercent:10},{id:2,status:"not_configured"},{id:3,status:"waiting"}]})', context);
+  assert.equal(cards[1].children[3].children[0].children[1].textContent, "0 min");
+  assert.equal(cards[2].children[3].children[0].hidden, true);
+  vm.runInContext('showPropane({tanks:[{id:1,status:"stale",levelPercent:50,batteryPercent:10,ageSeconds:1860},{id:2,status:"not_configured"},{id:3,status:"waiting"}]})', context);
   assert.equal(cards[0].children[1].textContent, "--");
-  assert.equal(cards[0].children[3].textContent, "");
+  assert.equal(cards[0].children[1].dataset.estimate, "false");
+  assert.match(cards[0].children[2].textContent, /No recent/);
+  assert.equal(age.children[1].textContent, "31 min");
+  assert.equal(battery.hidden, true);
+  assert.equal(temperature.hidden, true);
   assert.match(cards[1].children[2].textContent, /Select a sensor/);
-  vm.runInContext('showPropane({tanks:[{id:2,status:"live",levelPercent:45},{id:3,status:"live",levelPercent:67},{id:4,status:"waiting"}]})', context);
+  vm.runInContext('showPropane({tanks:[{id:2,status:"live",levelPercent:45,batteryPercent:0},{id:3,status:"live",levelPercent:67,batteryPercent:100},{id:4,status:"waiting"}]})', context);
   const renumbered = elements["propane-tanks"].children;
-  assert.deepEqual(renumbered.map(card => card.children[0].textContent), ["Tank 1 estimate", "Tank 2 estimate", "Tank 3 estimate"]);
+  assert.deepEqual(renumbered.map(card => card.children[0].textContent), ["Tank 1", "Tank 2", "Tank 3"]);
   assert.equal(renumbered[0].children[1].textContent, "45%");
   assert.equal(renumbered[1].children[1].textContent, "67%");
+  assert.equal(renumbered[0].children[3].children[1].children[0].children[0].style.width, "0%");
+  assert.equal(renumbered[1].children[3].children[1].children[0].children[0].style.width, "100%");
   vm.runInContext('showPropane({tanks:[]})', context);
   assert.equal(elements["propane-tanks"].children.length, 0);
   assert.equal(elements["no-tanks"].hidden, false);
@@ -222,13 +245,15 @@ test("fallback failures retain readings and late polls cannot overwrite newer up
   socket.readyState = FakeWebSocket.CLOSED;
   socket.onclose();
   assert.equal(elements.server.textContent, "Server connected");
+  assert.equal(elements.server.hidden, true);
   now += 3000;
   requests[0].reject(new Error("network unavailable"));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(elements.pitch.textContent, "+1.0°");
-  assert.equal(elements["solar-watts"].textContent, "42 W");
+  assert.equal(elements["solar-watts"].textContent, "42W");
   assert.equal(elements["propane-tanks"].children[0].children[1].textContent, "85%");
   assert.match(elements.server.textContent, /outdated/);
+  assert.equal(elements.server.hidden, false);
   const polling = vm.runInContext("poll()", context);
   socket.onmessage({ data: status(2) });
   requests[1].resolve({ ok: true, json: async () => JSON.parse(status(1)) });

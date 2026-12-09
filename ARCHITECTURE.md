@@ -52,8 +52,13 @@ Mopeka broadcasts -> BLE scanner -> PropaneModule ------+       |
   interface. QR uses the selected IP address, not mDNS.
 - [`dashboard.html`](app/src/main/assets/dashboard.html) serves `/` and
   `/level`; [`settings.html`](app/src/main/assets/settings.html) and
-  [`qr.html`](app/src/main/assets/qr.html) are also bundled assets.
-  No separate frontend build is required.
+  [`qr.html`](app/src/main/assets/qr.html) are also bundled assets. The
+  dashboard puts compact solar, battery and propane telemetry ahead of
+  levelling; the dedicated levelling view omits the telemetry. The solar
+  Bluetooth icon is blue only for live readings, and non-live states retain
+  explanatory text. Tank cards show reading age with a clock and sensor
+  battery estimates with a filled gauge; stale and low-battery warnings
+  remain explicit. No separate frontend build is required.
 
 Mount calibration, thresholds, feature enablement and device assignments use
 Android shared preferences. Disabling solar or propane stops its monitoring
