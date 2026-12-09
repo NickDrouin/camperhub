@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect to CamperHub</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10191d; color: #f3f8f6; }
+    body { margin: 0; }
+    main { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; text-align: center; }
+    h1, p { margin: 0; }
+    h1 { font-size: clamp(1.2rem, 4vw, 2rem); }
+    img { width: min(75vw, 65vh, 600px); height: auto; background: white; }
+    a { color: #10191d; background: #8fdfc2; padding: 0.75rem 2rem; border-radius: 0.5rem; font-weight: 700; }
+    #address { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Connect to CamperHub</h1>
+  <p>Join the same Wi-Fi network or the Pixel hotspot, then scan this code.</p>
+  <img id="qr" alt="QR code for the CamperHub dashboard" hidden>
+  <p id="address" role="status">Finding local address...</p>
+  <a href="/">Exit to dashboard</a>
+</main>
+<script>
+  const image = document.getElementById("qr");
+  const address = document.getElementById("address");
+  let shownUrl = null;
+  async function refresh() {
+    try {
+      const response = await fetch("/api/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("Status request failed: " + response.status);
+      const status = await response.json();
+      if (!status.address) {
+        shownUrl = null;
+        image.hidden = true;
+        address.textContent = "Local address unavailable. Connect the Pixel to Wi-Fi or turn on its hotspot.";
+      } else {
+        address.textContent = status.address;
+        if (shownUrl !== status.address) {
+          shownUrl = status.address;
+          image.hidden = false;
+          image.src = "/qr.png?address=" + encodeURIComponent(shownUrl);
+        }
+      }
+    } catch (error) {
+      console.error("Could not update QR code", error);
+      shownUrl = null;
+      image.hidden = true;
+      address.textContent = "Server unavailable. Retrying...";
+    }
+  }
+  image.onerror = () => {
+    shownUrl = null;
+    image.hidden = true;
+    address.textContent = "QR code unavailable. Retrying...";
+  };
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>

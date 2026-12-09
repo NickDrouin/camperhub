@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CamperHub</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10191d; color: #f3f8f6; }
+    body { margin: 0; padding: 1rem; }
+    main { max-width: 64rem; margin: auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1rem; }
+    h1 { font-size: clamp(1.25rem, 3vw, 2rem); margin: 0; }
+    a { color: #8fdfc2; font-weight: 700; }
+    .settings-link { font-size: 1.5rem; line-height: 1; text-decoration: none; }
+    .readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.25rem 0; }
+    .card { background: #203036; border-radius: 0.75rem; padding: 1rem; }
+    .label { font-size: clamp(1rem, 3vw, 1.5rem); color: #c5d5d0; }
+    .value { font-size: clamp(2.5rem, 12vw, 6rem); font-weight: 700; line-height: 1.2; }
+    .status { font-size: clamp(1.4rem, 5vw, 2.5rem); font-weight: 700; }
+    .details { color: #c5d5d0; line-height: 1.6; overflow-wrap: anywhere; }
+    .solar { margin-top: 1.25rem; }
+    .solar h2 { margin: 0 0 0.5rem; }
+    .solar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .solar-value { font-size: clamp(1.4rem, 5vw, 2.2rem); font-weight: 700; }
+    .propane { margin-top: 1.25rem; }
+    .propane[role="button"] { cursor: pointer; }
+    .propane h2 { margin: 0 0 0.5rem; }
+    .propane-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .camper-panel { display: flex; align-items: center; gap: 1.5rem; margin-top: 1rem; }
+    .camper-image { position: relative; flex: 0 0 min(36vw, 12.5rem); }
+    .camper-image img { display: block; width: 100%; height: auto; }
+    .camper-overlay {
+      position: absolute; inset: 0; display: grid; grid-template: repeat(2, 1fr) / repeat(2, 1fr);
+      -webkit-mask: url("/Camper.png") center / 100% 100% no-repeat;
+      mask: url("/Camper.png") center / 100% 100% no-repeat;
+      pointer-events: none;
+    }
+    .camper-overlay[data-severity="acceptable"] { --overlay-opacity: 0.35; }
+    .camper-overlay[data-severity="out_of_level"] { --overlay-opacity: 0.7; }
+    .corner[data-level="high"] { background: rgba(255, 157, 69, var(--overlay-opacity, 0)); }
+    .corner[data-level="low"] { background: rgba(37, 156, 255, var(--overlay-opacity, 0)); }
+    .camper-legend { line-height: 1.5; }
+    .camper-legend h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+    .swatch { display: inline-block; width: 1rem; height: 1rem; border-radius: 0.2rem; margin-right: 0.4rem; vertical-align: middle; }
+    .swatch.high { background: #ff9d45; }
+    .swatch.low { background: #259cff; }
+    #overlay-summary { color: #c5d5d0; }
+    body.level .value { font-size: clamp(4rem, 18vw, 9rem); }
+    body.level .status { font-size: clamp(2rem, 7vw, 4rem); }
+    body.level .details { display: none; }
+    body.level .solar { display: none; }
+    body.level .propane { display: none; }
+    body.level .settings-link { display: none; }
+    @media (max-width: 500px) {
+      .readings .card { padding: 0.75rem 0.5rem; }
+      .value, body.level .value { font-size: clamp(1.5rem, 8vw, 2.5rem); }
+    }
+    @media (max-width: 320px) { .readings { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1 id="title">CAMPER STATUS</h1><nav><a id="page-link" href="/level">Levelling view</a><a class="settings-link" href="/settings" aria-label="Settings" title="Settings">&#9881;</a></nav></header>
+  <section class="readings" aria-label="Camper orientation">
+    <div class="card"><div class="label">PITCH</div><div class="value" id="pitch">--</div></div>
+    <div class="card"><div class="label">ROLL</div><div class="value" id="roll">--</div></div>
+  </section>
+  <div class="card status" id="state" role="status">Connecting...</div>
+  <section class="camper-panel" aria-label="Camper height illustration">
+    <div class="camper-image">
+      <img id="camper-image" src="/Camper.png" alt="Camper viewed from above, front at the top and driver side on the left" width="250" height="624">
+      <div class="camper-overlay" aria-hidden="true">
+        <div class="corner" data-corner="front-left"></div><div class="corner" data-corner="front-right"></div>
+        <div class="corner" data-corner="rear-left"></div><div class="corner" data-corner="rear-right"></div>
+      </div>
+    </div>
+    <div class="camper-legend">
+      <h2>Relative height</h2>
+      <div><span class="swatch high" aria-hidden="true"></span>High</div>
+      <div><span class="swatch low" aria-hidden="true"></span>Low</div>
+      <p id="overlay-summary" aria-live="polite">Waiting for a reading.</p>
+    </div>
+  </section>
+  <section class="solar" id="solar-panel" aria-label="Rover solar telemetry">
+    <h2>Solar &amp; battery</h2>
+    <p id="solar-status" role="status">Waiting for solar status...</p>
+    <div class="solar-grid">
+      <div class="card"><div class="label">Solar input</div><div class="solar-value" id="solar-watts">--</div></div>
+      <div class="card"><div class="label">Rover charging current</div><div class="solar-value" id="solar-amps">--</div></div>
+      <div class="card"><div class="label">Battery voltage</div><div class="solar-value" id="solar-volts">--</div></div>
+      <div class="card"><div class="label">Rover battery estimate</div><div class="solar-value" id="solar-percent">--</div></div>
+    </div>
+  </section>
+  <section class="propane" id="propane-panel" role="button" tabindex="0" aria-label="Propane tanks. Tap to refresh.">
+    <h2>Propane</h2>
+    <p id="propane-scan-status">Tap to refresh</p>
+    <p id="propane-action-message" role="status"></p>
+    <p id="no-tanks" hidden>No tanks added. Add one in Settings.</p>
+    <div class="propane-grid" id="propane-tanks"></div>
+  </section>
+  <p class="details" id="server" role="status">Connecting to server...</p>
+</main>
+<script src="/overlay.js"></script>
+<script>
+  const isLevel = location.pathname === "/level";
+  if (isLevel) {
+    document.body.classList.add("level");
+    document.getElementById("title").textContent = "LEVELLING";
+    document.getElementById("page-link").textContent = "Dashboard";
+    document.getElementById("page-link").href = "/";
+  }
+  const labels = {
+    sensor_unavailable: "Sensor unavailable",
+    sensor_error: "Sensor error or no recent reading",
+    calculating: "Waiting for sensor...",
+    needs_mount_setup: "Mount setup required",
+    mount_setup_in_progress: "Mount setup in progress",
+    mount_setup_interrupted: "Mount setup interrupted; restart setup",
+    needs_level_calibration: "Level calibration required",
+    perfect: "LEVEL",
+    acceptable: "ACCEPTABLE",
+    out_of_level: "OUT OF LEVEL"
+  };
+  const byId = id => document.getElementById(id);
+  const cornerElements = Array.from(document.querySelectorAll(".corner"));
+  const overlayElement = document.querySelector(".camper-overlay");
+  let imageVersion = null;
+  function showImage(version) {
+    if (typeof version !== "number" || version === imageVersion) return;
+    imageVersion = version;
+    const url = "/Camper.png?v=" + encodeURIComponent(version);
+    byId("camper-image").src = url;
+    overlayElement.style.webkitMaskImage = 'url("' + url + '")';
+    overlayElement.style.maskImage = 'url("' + url + '")';
+  }
+  function showOverlay(data) {
+    const ready = ["perfect", "acceptable", "out_of_level"].includes(data.state);
+    const corners = ready ? camperOverlay(data.pitch, data.roll, data.perfectThreshold) : null;
+    overlayElement.dataset.severity = corners ? data.state : "unavailable";
+    const high = [];
+    const low = [];
+    for (const element of cornerElements) {
+      const name = element.dataset.corner;
+      const level = corners ? corners[name] : "neutral";
+      element.dataset.level = level;
+      if (level === "high") high.push(name.replace("-", " "));
+      if (level === "low") low.push(name.replace("-", " "));
+    }
+    const summary = !corners ? "No live reading." : high.length
+      ? "High: " + high.join(", ") + ". Low: " + low.join(", ") + "." +
+        (high.length + low.length < 4 ? " Other corners are unshaded." : "")
+      : "Within the perfect threshold.";
+    if (byId("overlay-summary").textContent !== summary) byId("overlay-summary").textContent = summary;
+  }
+  function angle(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "--";
+    const rounded = Math.abs(value) < 0.05 ? 0 : value;
+    return (rounded > 0 ? "+" : "") + rounded.toFixed(1) + "\u00b0";
+  }
+  function showSolar(solar) {
+    const labels = {
+      not_configured: "Select a BT-1 in Settings.",
+      permission_required: "Nearby devices permission required on the host device.",
+      bluetooth_off: "Bluetooth is off or unavailable on the host device.",
+      connecting: "Connecting to the BT-1...",
+      disconnected: "BT-1 disconnected; retrying.",
+      stale: "Solar readings are stale.",
+      stopped: "Solar monitoring stopped.",
+      live: "Rover connected"
+    };
+    const status = solar && labels[solar.status] ? labels[solar.status] : "Solar status unavailable";
+    byId("solar-status").textContent = status + (solar && solar.detail ? " " + solar.detail : "");
+    const live = solar && solar.status === "live";
+    function value(field, digits, unit) {
+      const number = live && solar[field];
+      return typeof number === "number" && Number.isFinite(number) ? number.toFixed(digits) + unit : "--";
+    }
+    byId("solar-watts").textContent = value("solarWatts", 0, " W");
+    byId("solar-amps").textContent = value("chargingAmps", 2, " A");
+    byId("solar-volts").textContent = value("batteryVolts", 1, " V");
+    byId("solar-percent").textContent = value("batteryPercent", 0, "%");
+  }
+  let tankSignature = null;
+  const tankElements = new Map();
+  function showPropane(propane) {
+    const labels = {
+      not_configured: "Select a sensor in Settings.",
+      permission_required: "Nearby devices permission required.",
+      bluetooth_off: "Bluetooth is off or unavailable.",
+      scan_error: "Bluetooth scan failed; retrying.",
+      waiting: "Waiting for a sensor broadcast.",
+      stale: "No recent sensor broadcast.",
+      unreliable: "Reading quality too low.",
+      stopped: "Monitoring stopped.",
+      live: "Sensor reading available."
+    };
+    const tanks = propane && Array.isArray(propane.tanks) ? propane.tanks : [];
+    const signature = JSON.stringify(tanks.map(tank => tank.id));
+    if (signature !== tankSignature) {
+      tankSignature = signature;
+      const container = byId("propane-tanks");
+      container.replaceChildren();
+      tankElements.clear();
+      for (const [index, tank] of tanks.entries()) {
+        const card = document.createElement("div");
+        card.className = "card";
+        const fields = {};
+        for (const [key, css] of [["label", "label"], ["level", "solar-value"], ["status", "details"],
+                                  ["battery", "details"], ["temperature", "details"]]) {
+          fields[key] = document.createElement("div");
+          fields[key].className = css;
+          card.appendChild(fields[key]);
+        }
+        fields.label.textContent = "Tank " + (index + 1) + " estimate";
+        tankElements.set(tank.id, fields);
+        container.appendChild(card);
+      }
+    }
+    byId("no-tanks").hidden = tanks.length !== 0;
+    for (const tank of tanks) {
+      const fields = tankElements.get(tank.id);
+      const status = tank && labels[tank.status] ? labels[tank.status] : "Propane status unavailable.";
+      const age = tank && typeof tank.ageSeconds === "number" && Number.isFinite(tank.ageSeconds)
+        ? " Updated " + Math.floor(tank.ageSeconds / 60) + " min ago." : "";
+      fields.status.textContent = status + age +
+        (tank && tank.status === "scan_error" && propane.detail ? " " + propane.detail : "");
+      const received = tank && ["live", "unreliable"].includes(tank.status);
+      fields.level.textContent = tank && tank.status === "live" &&
+        typeof tank.levelPercent === "number" && Number.isFinite(tank.levelPercent) ? tank.levelPercent + "%" : "--";
+      const battery = received && tank.batteryPercent;
+      fields.battery.textContent = typeof battery === "number" && Number.isFinite(battery)
+        ? (battery <= 20 ? "Sensor battery LOW: " : "Sensor battery: ") + battery + "% (estimated)" : "";
+      const temperature = received && tank.temperatureC;
+      fields.temperature.textContent = typeof temperature === "number" && Number.isFinite(temperature)
+        ? "Sensor temperature: " + temperature + "\u00b0C" : "";
+    }
+  }
+  function show(data) {
+    showImage(data.imageVersion);
+    showOverlay(data);
+    showSolar(data.solar);
+    showPropane(data.propane);
+    byId("solar-panel").hidden = data.hasSolar === false;
+    byId("propane-panel").hidden = data.hasPropane === false;
+    const scan = data.propane && data.propane.scanStatus;
+    byId("propane-scan-status").textContent = scan === "scanning" ? "Scanning..." :
+      scan === "scan_error" ? "Scan failed; tap to retry." :
+      scan === "bluetooth_off" ? "Bluetooth is off." :
+      scan === "permission_required" ? "Nearby devices permission required." : "Tap to refresh";
+    byId("pitch").textContent = angle(data.pitch);
+    byId("roll").textContent = angle(data.roll);
+    byId("state").textContent = labels[data.state] || "Unknown sensor state";
+    byId("server").textContent = "Server connected";
+  }
+  function disconnected() {
+    byId("server").textContent = lastUpdate
+      ? "Reconnecting... Last readings may be outdated."
+      : "Reconnecting...";
+  }
+  async function refreshPropane() {
+    try {
+      const response = await fetch("/api/command", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "scan_propane" })
+      });
+      if (!response.ok) throw new Error(await response.text());
+      byId("propane-action-message").textContent = "";
+    } catch (error) {
+      byId("propane-action-message").textContent = "Could not refresh propane: " + error.message;
+    }
+  }
+  byId("propane-panel").addEventListener("click", refreshPropane);
+  byId("propane-panel").addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); refreshPropane(); }
+  });
+  let socket;
+  let pollTimer;
+  let retryTimer;
+  let lastMessage = 0;
+  let lastUpdate = 0;
+  let updateSequence = 0;
+  let polling = false;
+  function receiveStatus(data) {
+    show(data);
+    lastUpdate = Date.now();
+    updateSequence++;
+  }
+  function reportConnectionFailure() {
+    if (!lastUpdate || Date.now() - lastUpdate > 2500) disconnected();
+  }
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    const sequence = updateSequence;
+    try {
+      const response = await fetch("/api/status", { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Status request failed: " + response.status);
+      const data = await response.json();
+      if (sequence === updateSequence) receiveStatus(data);
+    } catch (error) {
+      console.error("Status request failed", error);
+      reportConnectionFailure();
+    } finally {
+      clearTimeout(timeout);
+      polling = false;
+    }
+  }
+  function startPolling() {
+    if (!pollTimer) {
+      poll();
+      pollTimer = setInterval(poll, 500);
+    }
+    if (!retryTimer) retryTimer = setTimeout(() => { retryTimer = null; connect(); }, 3000);
+  }
+  function connect() {
+    if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) return;
+    try {
+      socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    } catch (error) {
+      console.error("WebSocket connection failed", error);
+      reportConnectionFailure();
+      startPolling();
+      return;
+    }
+    socket.onopen = () => { lastMessage = Date.now(); };
+    socket.onmessage = event => {
+      try {
+        receiveStatus(JSON.parse(event.data));
+        lastMessage = Date.now();
+        clearInterval(pollTimer);
+        pollTimer = null;
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      } catch (error) {
+        console.error("Invalid status update", error);
+        socket.close();
+      }
+    };
+    socket.onerror = () => socket.close();
+    socket.onclose = () => { reportConnectionFailure(); startPolling(); };
+  }
+  setInterval(() => {
+    if (socket && socket.readyState === WebSocket.OPEN && Date.now() - lastMessage > 2500) socket.close();
+  }, 1000);
+  connect();
+</script>
+</body>
+</html>

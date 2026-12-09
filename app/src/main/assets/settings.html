@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CamperHub settings</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10191d; color: #f3f8f6; }
+    body { margin: 0; padding: 1rem; }
+    main { max-width: 48rem; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    h1 { margin: 0; }
+    h2 { margin-top: 0; }
+    a { color: #8fdfc2; font-weight: 700; }
+    section { margin-top: 1rem; background: #203036; padding: 1rem; border-radius: 0.75rem; }
+    label { display: block; margin: 0.6rem 0; }
+    input[type=number] { width: 7rem; }
+    input, button { font: inherit; }
+    button { padding: 0.5rem; margin: 0.25rem 0.25rem 0.25rem 0; }
+    .device { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.5rem 0; overflow-wrap: anywhere; }
+    .details { color: #c5d5d0; line-height: 1.5; }
+    #image-preview { max-width: 10rem; max-height: 15rem; display: block; }
+    #message { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>Settings</h1><a href="/">Dashboard</a></header>
+  <p class="details">Anyone on this local network can change these settings.</p>
+  <p id="message" role="status" aria-live="polite"></p>
+  <section>
+    <h2>Connection</h2>
+    <p id="network" class="details">Network status unavailable</p>
+    <p id="address" class="details"></p>
+    <p id="discovery" class="details"></p>
+    <a href="/qr">Connect another device (QR code)</a>
+  </section>
+  <section>
+    <h2>Camper image</h2>
+    <p class="details">Use a top-view PNG or JPEG with the camper front at the top. A transparent PNG keeps highlighting within the silhouette; an opaque background will also be highlighted. Maximum 8 MB, 4096 pixels per side and 16 megapixels.</p>
+    <img id="image-preview" src="/Camper.png" alt="Current camper image">
+    <form id="image-form">
+      <label>Choose image <input id="image-file" type="file" accept="image/png,image/jpeg" required></label>
+      <button type="submit">Upload image</button>
+      <button id="image-reset" type="button">Restore default</button>
+    </form>
+  </section>
+  <section>
+    <h2>Levelling thresholds</h2>
+    <p class="details">Mount setup and Set level are available on the Pixel in Settings.</p>
+    <form id="threshold-form">
+      <label>Perfect (degrees) <input id="perfect" type="number" min="0" step="any" required></label>
+      <label>Acceptable (degrees) <input id="acceptable" type="number" min="0" step="any" required></label>
+      <button type="submit">Save thresholds</button>
+    </form>
+  </section>
+  <section>
+    <h2>Telemetry</h2>
+    <label><input id="has-solar" type="checkbox"> Solar installed</label>
+    <label><input id="has-propane" type="checkbox"> Propane sensors installed</label>
+    <p id="permission" class="details"></p>
+    <a id="permission-link" href="camperhub://nearby" hidden>Grant Nearby devices permission on this Pixel</a>
+  </section>
+  <section id="solar-settings">
+    <h2>Solar</h2>
+    <p id="solar-selected"></p>
+    <button id="solar-scan" type="button">Find BT-1</button>
+    <button id="solar-remove" type="button">Remove BT-1</button>
+    <p id="solar-scan-status" class="details"></p>
+    <div id="solar-devices"></div>
+    <p class="details">Rover percentage is an estimate, not whole-bank state of charge. Rover charging current is not net camper current. Readings require comparison with the controller.</p>
+  </section>
+  <section id="propane-settings">
+    <h2>Propane tanks</h2>
+    <div id="propane-tanks"></div>
+    <button id="add-tank" type="button">Add tank</button>
+    <p><button id="propane-scan" type="button">Find sensors</button></p>
+    <p id="propane-scan-status" class="details"></p>
+    <p class="details">Levels are estimates for 20 lb vertical tanks. Placement, contact and reading quality affect accuracy. Battery percentage is estimated; 20% or less is shown as low. Compare readings against the tanks and Mopeka app.</p>
+    <p class="details">Sensors broadcast at their configured interval. CamperHub scans for one minute every 30 minutes and when requested. Android may delay background scans while the device sleeps. Bluetooth remains on for other uses, including solar.</p>
+  </section>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  let loading = false;
+  let thresholdsLoaded = false;
+  let pending = false;
+  let solarDeviceSignature = null;
+  let propaneTankSignature = null;
+  let imageVersion = null;
+  async function command(data) {
+    if (pending) {
+      byId("message").textContent = "Please wait for the current action to finish.";
+      return false;
+    }
+    pending = true;
+    try {
+      const response = await fetch("/api/command", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+      });
+      if (!response.ok) throw new Error(await response.text());
+      byId("message").textContent = "Saved.";
+      await load();
+      return true;
+    } catch (error) {
+      byId("message").textContent = "Could not complete the action: " + error.message;
+      return false;
+    } finally { pending = false; }
+  }
+  function addDevice(container, name, buttons) {
+    const row = document.createElement("div");
+    row.className = "device";
+    const label = document.createElement("span");
+    label.textContent = name;
+    row.appendChild(label);
+    for (const [title, action] of buttons) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = title;
+      button.onclick = action;
+      row.appendChild(button);
+    }
+    container.appendChild(row);
+  }
+  async function load() {
+    if (loading) return;
+    loading = true;
+    try {
+      const response = await fetch("/api/settings", { cache: "no-store" });
+      if (!response.ok) throw new Error("Settings request failed: " + response.status);
+      const data = await response.json();
+      if (typeof data.imageVersion === "number" && imageVersion !== data.imageVersion) {
+        imageVersion = data.imageVersion;
+        byId("image-preview").src = "/Camper.png?v=" + encodeURIComponent(imageVersion);
+      }
+      byId("network").textContent = data.network;
+      byId("address").textContent = data.address ? "Open on another device: " + data.address : "Local address unavailable";
+      byId("discovery").textContent = data.mdnsAddress
+        ? "mDNS: " + data.mdnsAddress : (data.discovery || "mDNS status unavailable");
+      byId("has-solar").checked = data.hasSolar;
+      byId("has-propane").checked = data.hasPropane;
+      byId("solar-settings").hidden = !data.hasSolar;
+      byId("propane-settings").hidden = !data.hasPropane;
+      if (!thresholdsLoaded) {
+        byId("perfect").value = data.perfectThreshold;
+        byId("acceptable").value = data.acceptableThreshold;
+        thresholdsLoaded = true;
+      }
+      byId("permission").textContent = data.nearbyPermission
+        ? "Nearby devices permission is granted."
+        : "Nearby devices permission must be granted on the Pixel.";
+      byId("permission-link").hidden = data.nearbyPermission || !new URLSearchParams(location.search).has("host");
+      byId("solar-selected").textContent = data.solarDevice
+        ? "Selected: " + data.solarDevice.name + " (" + data.solarDevice.address + ")" : "No BT-1 selected.";
+      byId("solar-remove").disabled = !data.solarDevice;
+      byId("solar-scan").disabled = data.solarScanning;
+      byId("solar-scan-status").textContent = data.solarScanning ? "Scanning for 8 seconds..." : (data.solarScanError || "");
+      const solarDevices = byId("solar-devices");
+      const solarSignature = JSON.stringify(data.solarDevices);
+      if (solarSignature !== solarDeviceSignature) {
+        solarDeviceSignature = solarSignature;
+        solarDevices.replaceChildren();
+        for (const device of data.solarDevices) {
+          addDevice(solarDevices, device.name + " (" + device.address + ")", [
+            ["Select", () => command({ action: "select_solar", address: device.address })]
+          ]);
+        }
+      }
+      const scanLabels = {
+        scanning: "Scanning for one minute; broadcasts can take 30 seconds or longer.",
+        permission_required: "Nearby devices permission is required on the Pixel.",
+        bluetooth_off: "Bluetooth is off or unavailable.",
+        scan_error: "Bluetooth scan failed; retry or wait for the next window."
+      };
+      byId("propane-scan-status").textContent = data.propaneScanError || scanLabels[data.propaneScanStatus] || "";
+      const signature = JSON.stringify([data.tanks, data.propaneDevices]);
+      if (signature !== propaneTankSignature) {
+        propaneTankSignature = signature;
+        const container = byId("propane-tanks");
+        container.replaceChildren();
+        for (const [index, tank] of data.tanks.entries()) {
+          const number = index + 1;
+          const row = document.createElement("div");
+          row.className = "device";
+          const label = document.createElement("label");
+          label.textContent = "Tank " + number + " sensor ";
+          const select = document.createElement("select");
+          const addresses = Array.from(new Set([tank.address, ...data.propaneDevices].filter(Boolean)));
+          for (const address of [null, ...addresses]) {
+            const option = document.createElement("option");
+            option.value = address || "";
+            option.textContent = address || "Not assigned";
+            select.appendChild(option);
+          }
+          select.value = tank.address || "";
+          select.onchange = () => command({ action: "assign_tank", tankId: tank.id, address: select.value || null })
+            .then(() => { propaneTankSignature = null; return load(); });
+          label.appendChild(select);
+          row.appendChild(label);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "Remove Tank " + number;
+          remove.onclick = () => {
+            if (confirm("Remove Tank " + number + " and its sensor assignment?"))
+              return command({ action: "remove_tank", tankId: tank.id });
+          };
+          row.appendChild(remove);
+          container.appendChild(row);
+        }
+      }
+    } catch (error) {
+      byId("message").textContent = "Settings unavailable: " + error.message;
+    } finally { loading = false; }
+  }
+  byId("threshold-form").onsubmit = async event => {
+    event.preventDefault();
+    const success = await command({ action: "set_thresholds", perfect: Number(byId("perfect").value), acceptable: Number(byId("acceptable").value) });
+    if (success) { thresholdsLoaded = false; await load(); }
+  };
+  byId("image-form").onsubmit = async event => {
+    event.preventDefault();
+    if (pending) {
+      byId("message").textContent = "Please wait for the current action to finish.";
+      return;
+    }
+    const file = byId("image-file").files[0];
+    if (!file || !["image/png", "image/jpeg"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      byId("message").textContent = "Choose a PNG or JPEG up to 8 MB.";
+      return;
+    }
+    pending = true;
+    try {
+      const response = await fetch("/api/camper-image", {
+        method: "POST", headers: { "Content-Type": file.type }, body: file
+      });
+      if (!response.ok) throw new Error(await response.text());
+      byId("image-file").value = "";
+      byId("message").textContent = "Image saved.";
+      await load();
+    } catch (error) {
+      byId("message").textContent = "Could not upload image: " + error.message;
+    } finally { pending = false; }
+  };
+  byId("image-reset").onclick = () => command({ action: "reset_camper_image" });
+  byId("has-solar").onchange = event => command({ action: "set_solar", enabled: event.target.checked }).then(load);
+  byId("has-propane").onchange = event => command({ action: "set_propane", enabled: event.target.checked }).then(load);
+  byId("solar-scan").onclick = () => command({ action: "scan_solar" });
+  byId("solar-remove").onclick = () => command({ action: "select_solar", address: null });
+  byId("propane-scan").onclick = () => command({ action: "scan_propane" });
+  byId("add-tank").onclick = () => command({ action: "add_tank" });
+  load();
+  setInterval(load, 2000);
+</script>
+</body>
+</html>

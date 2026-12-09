@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CamperHub</string>
+    
+    <!-- Dashboard -->
+    <string name="dashboard_title">CAMPER STATUS</string>
+    <string name="pitch_label">Pitch</string>
+    <string name="roll_label">Roll</string>
+    <string name="status_label">Status</string>
+    
+    <!-- Level States -->
+    <string name="level_state_perfect">LEVEL</string>
+    <string name="level_state_acceptable">ACCEPTABLE</string>
+    <string name="level_state_out_of_level">OUT OF LEVEL</string>
+    
+    <!-- Levelling Instructions -->
+    <string name="guidance_nose_high">NOSE HIGH</string>
+    <string name="guidance_nose_low">NOSE LOW</string>
+    <string name="guidance_left_low">LEFT SIDE LOW</string>
+    <string name="guidance_right_low">RIGHT SIDE LOW</string>
+    <string name="guidance_raise_left">RAISE LEFT SIDE</string>
+    <string name="guidance_raise_right">RAISE RIGHT SIDE</string>
+    
+    <!-- Calibration -->
+    <string name="calibration_button">SET CURRENT POSITION AS LEVEL</string>
+    <string name="calibration_success">Calibration saved</string>
+    
+    <!-- Server -->
+    <string name="server_starting">Starting server...</string>
+    <string name="server_running">Server running on %s</string>
+    <string name="server_error">Server error: %s</string>
+    <string name="server_notification_channel">CamperHub server</string>
+    <string name="server_notification_text">The local CamperHub server is running.</string>
+    <string name="local_network_permission_title">Local network access</string>
+    <string name="local_network_permission_rationale">CamperHub uses your local Wi-Fi or hotspot to host its dashboard for nearby browsers and discover local services. This access is needed for local connections; CamperHub does not send telemetry to a cloud service.</string>
+    <string name="local_network_permission_required">Local network access is required for the CamperHub dashboard and device discovery. Grant the permission to continue, or enable it in app settings.</string>
+    <string name="continue_local_access">Continue</string>
+    <string name="try_again">Try again</string>
+    <string name="open_app_settings">Open app settings</string>
+    <string name="setup_mount">Mount setup</string>
+    <string name="finish_mount">Finish setup</string>
+    <string name="cancel_mount">Cancel setup</string>
+    <string name="calibrate_level">Set level</string>
+    <string name="thresholds">Thresholds</string>
+    <string name="app_settings">Settings</string>
+    <string name="mount_instructions">Hold the phone screen-up and parallel to the camper floor, with its top pointing toward the camper front. Keep the camper still. Start tracking, then move the phone into its mount and tap Finish setup. Finishing replaces the previous mount and level calibration.</string>
+    <string name="start_tracking">Start tracking</string>
+    <string name="level_instructions">Set the current camper position as the desired level position?</string>
+    <string name="confirm_level">Set level</string>
+    <string name="threshold_perfect">Perfect threshold (degrees)</string>
+    <string name="threshold_acceptable">Acceptable threshold (degrees)</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="sensor_action_error">Could not complete the action: %1$s</string>
+    <string name="invalid_thresholds">Enter two valid, non-negative numbers. The acceptable threshold must be at least the perfect threshold.</string>
+    <string name="solar_setup">Solar</string>
+    <string name="solar_find">Find another BT-1</string>
+    <string name="solar_stop">Stop solar monitoring</string>
+    <string name="solar_permission_required">Nearby devices permission is required to find and connect to the BT-1.</string>
+    <string name="solar_service_unavailable">CamperHub service is unavailable.</string>
+    <string name="solar_scanning">Scanning for Bluetooth devices for 8 seconds...</string>
+    <string name="solar_no_devices">No named Bluetooth devices found. Check Bluetooth and the BT-1, then try again.</string>
+    <string name="solar_select">Select the Rover BT-1</string>
+    <string name="solar_save_failed">Could not save the selected solar device.</string>
+    <string name="propane_setup">Propane</string>
+    <string name="propane_slot_label">Tank %1$s: %2$s</string>
+    <string name="propane_tank_title">Tank %1$s</string>
+    <string name="propane_not_configured">not configured</string>
+    <string name="propane_find">Find another sensor</string>
+    <string name="propane_remove">Remove sensor</string>
+    <string name="propane_scanning">Scanning for Mopeka Pro sensors. Updates may take 30 seconds or longer. Select a sensor below.</string>
+    <string name="propane_permission_required">Nearby devices permission is required to find and monitor propane sensors.</string>
+    <string name="propane_bluetooth_off">Bluetooth is unavailable or turned off.</string>
+    <string name="propane_scan_error">Bluetooth scan failed; retrying.</string>
+    <string name="propane_duplicate">This sensor is already assigned to the other tank.</string>
+    <string name="propane_save_failed">Could not save the propane sensor selection.</string>
+</resources>

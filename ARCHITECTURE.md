@@ -1,0 +1,116 @@
+# Architecture and status
+
+This document describes the current implementation and its evidence, not
+new requirements. See [Specification.md](Specification.md) for product
+intent and [DEVELOPMENT.md](DEVELOPMENT.md) for development and tests.
+
+## Current structure
+
+```text
+Android sensors -> LevellingEngine -> LevellingModule --+
+Rover / BT-1 -> BLE GATT / Modbus -> SolarModule        +-> TelemetryHub
+Mopeka broadcasts -> BLE scanner -> PropaneModule ------+       |
+                                                                v
+             MainActivity <-> foreground CamperHubService / Ktor :8080
+                |                 |                  |
+          local WebView      HTTP / WebSocket     JmDNS + QR
+                                     |
+                           local browser clients
+```
+
+- [`MainActivity`](app/src/main/kotlin/com/camperhub/app/MainActivity.kt)
+  hosts the WebView, starts/binds the service, and exposes native mount,
+  level and permission actions on the Pixel.
+- [`CamperHubService`](app/src/main/kotlin/com/camperhub/app/server/CamperHubService.kt)
+  owns the foreground service, modules, Ktor server, and discovery.
+- [`TelemetryHub`](app/src/main/kotlin/com/camperhub/app/state/TelemetryHub.kt)
+  registers typed modules with unique shared keys before startup, starts and
+  stops them, and reads their `StateFlow` values into a snapshot. Snapshot
+  values are sampled independently; they are not a cross-sensor atomic read.
+  [`TelemetryModule`](app/src/main/kotlin/com/camperhub/app/state/TelemetryModule.kt)
+  defines `state`, `start`, and `stop`.
+- [`LevellingEngine`](app/src/main/kotlin/com/camperhub/app/state/LevellingEngine.kt)
+  prefers the game rotation vector, falls back to gravity, smooths gravity,
+  applies mount and level calibration, and exposes state and nullable angles.
+  Mount setup requires the game rotation vector; persisted thresholds default
+  to 0.2/0.5 degrees.
+- [`SolarModule`](app/src/main/kotlin/com/camperhub/app/solar/SolarModule.kt)
+  manages BLE GATT and a read-only Rover Modbus request every 30 seconds.
+  [`RoverProtocol`](app/src/main/kotlin/com/camperhub/app/solar/RoverProtocol.kt)
+  validates and decodes responses. Unsupported, stale and disconnected data
+  are not shown as live values.
+- [`PropaneModule`](app/src/main/kotlin/com/camperhub/app/propane/PropaneModule.kt)
+  scans filtered BLE advertisements on a one-minute/30-minute schedule, with
+  a partial wake lock during the window and an inexact wakeup alarm between
+  windows. Android may defer wakeups. [`ScanSchedule`](app/src/main/kotlin/com/camperhub/app/propane/ScanSchedule.kt),
+  [`PropaneTracker`](app/src/main/kotlin/com/camperhub/app/propane/PropaneTracker.kt),
+  and [`MopekaProtocol`](app/src/main/kotlin/com/camperhub/app/propane/MopekaProtocol.kt)
+  separate timing, assignments/freshness, and decoding. The 20 lb vertical
+  calculation uses 38 mm empty and 254 mm full, with minimum quality 2/3.
+- [`LocalDiscovery`](app/src/main/kotlin/com/camperhub/app/server/LocalDiscovery.kt)
+  advertises via JmDNS on the selected Wi-Fi or Pixel/AOSP-style hotspot
+  interface. QR uses the selected IP address, not mDNS.
+- [`dashboard.html`](app/src/main/assets/dashboard.html) serves `/` and
+  `/level`; [`settings.html`](app/src/main/assets/settings.html) and
+  [`qr.html`](app/src/main/assets/qr.html) are also bundled assets.
+  No separate frontend build is required.
+
+Mount calibration, thresholds, feature enablement and device assignments use
+Android shared preferences. Disabling solar or propane stops its monitoring
+and hides its UI without removing its assigned device. Readings are not
+persisted across service restarts.
+
+Propane tanks are a user-managed list with stable numeric IDs, persisted
+independently of live readings. New installations start with no tanks; add
+them in Settings and assign distinct discovered sensors. The earlier fixed
+Tank A/B settings are not migrated and must be re-entered after updating.
+The list has no fixed application-level tank-count limit.
+Tank labels use their current list position, so removing a tank renumbers
+later tanks without changing their IDs or sensor assignments.
+
+The optional custom camper image is validated and atomically stored in
+private app storage. PNG and JPEG uploads are limited to 8 MB, 4096 pixels per
+side and 16 megapixels; Settings can restore the bundled image. The
+dashboard uses the same image as its overlay mask. Transparent PNGs follow
+the silhouette; opaque images highlight the background too. Status carries
+an image version so connected clients reload both image and mask after changes.
+
+Community protocol references: [renogy-bt](https://github.com/cyrils/renogy-bt)
+and [ESPHome Mopeka Pro](https://esphome.io/components/sensor/mopeka_pro_check/).
+Their descriptions do not establish compatibility or accuracy for this
+particular installation.
+
+## Local interfaces and trust
+
+| Route | Purpose |
+| --- | --- |
+| `/`, `/level`, `/settings`, `/qr` | Dashboard, levelling, settings and connection pages |
+| `/health` | Plain-text server health |
+| `/api/status` | Levelling, network, solar, propane and enablement snapshot |
+| `/ws` | Read-only status stream, normally every 250 ms |
+| `/api/settings` | Current settings, selected and discovered devices, connection details |
+| `POST /api/command` | JSON settings, device-selection and scan commands |
+| `POST /api/camper-image` | Validated PNG/JPEG image upload |
+| `/qr.png` | Current IP-based QR image; validates the requested address |
+
+The dashboard falls back to HTTP polling if WebSocket updates stop. On
+connection loss, the last readings remain visible with an outdated-data
+warning; a later sensor status can still mark individual readings stale.
+Settings commands run on the Android main thread. The endpoint checks JSON
+content type, declared length and browser Origin; it does **not** authenticate
+clients. The server binds to all interfaces and uses unencrypted HTTP. These
+checks do not make an untrusted network safe.
+
+## Feature status
+
+| Area | Implemented and observed | Still to verify or implement |
+| --- | --- | --- |
+| Levelling | Sensor engine, mount/level calibration, thresholds and high/low overlay; automated tests and initial Pixel mounting/direction checks. | Reference-level accuracy, different orientations, drift, under-one-second response and field readability. |
+| Local access | Dashboard, levelling view, Settings, QR, mDNS, WebSocket and polling. QR/mDNS were checked over shared Wi-Fi and the Pixel hotspot; basic remote viewing works. | Full offline operation, other hotspot/network transitions, hostname conflicts, sustained recovery and real-world viewing. |
+| Solar | Read-only Rover/BT-1 communication, discovery/selection, enablement and reconnection. The Pixel received live values from the unpaired BT-1. | Compare fields and percentage with the controller or an instrument; confirm range, other-client coexistence, model compatibility and field behavior. |
+| Propane | Passive Mopeka decoding, configurable tank list, scheduled/manual scans, quality, battery estimate, freshness and enablement. On the earlier fixed-slot implementation, Tank A was received at an estimated 85%, including alongside solar and after restart; a one-minute window stopped and retained its reading. | Verify the new list with actual sensors, a second sensor, comparison with the official app/tanks, reception through the camper, missed broadcasts and long-term sleeping-device alarm timing. |
+| Appliance lifecycle | Foreground service and persisted configuration; service/app restart and initial connectivity checks. | Power loss, reboot, sustained running, recovery and fully offline field tests. No boot receiver is implemented; auto-start is optional. |
+
+Version 1.0.1 was owner-approved as feature-complete, not field-tested.
+Version 1.1.1 is owner-reported as functionally tested, but not field-tested.
+Hardware observations are not proof of accuracy or field readiness.

@@ -1,0 +1,235 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { camperOverlay } = require("../../main/assets/overlay.js");
+
+function element() {
+  return {
+    textContent: "", children: [], style: {}, dataset: {},
+    addEventListener() {},
+    appendChild(child) { this.children.push(child); },
+    replaceChildren() { this.children = []; }
+  };
+}
+
+test("marks the extreme corners for all pitch and roll sign combinations", () => {
+  const cases = [
+    [1, 1, "front-left", "rear-right"],
+    [1, -1, "front-right", "rear-left"],
+    [-1, 1, "rear-left", "front-right"],
+    [-1, -1, "rear-right", "front-left"]
+  ];
+  for (const [pitch, roll, high, low] of cases) {
+    const corners = camperOverlay(pitch, roll, 0.2);
+    assert.equal(corners[high], "high");
+    assert.equal(corners[low], "low");
+    assert.equal(Object.values(corners).filter(value => value === "neutral").length, 2);
+  }
+});
+
+test("a single active axis highlights both corners on each end", () => {
+  assert.deepEqual(camperOverlay(0.5, 0.2, 0.2), {
+    "front-left": "high", "front-right": "high", "rear-left": "low", "rear-right": "low"
+  });
+  assert.deepEqual(camperOverlay(0, 0.5, 0.2), {
+    "front-left": "high", "front-right": "low", "rear-left": "high", "rear-right": "low"
+  });
+});
+
+test("threshold boundaries are neutral and invalid readings have no overlay", () => {
+  assert.ok(Object.values(camperOverlay(-0.2, 0.2, 0.2)).every(value => value === "neutral"));
+  assert.equal(camperOverlay(null, 0, 0.2), null);
+  assert.equal(camperOverlay(0, NaN, 0.2), null);
+  assert.equal(camperOverlay(0, 0, -0.2), null);
+});
+
+test("overlay severity follows live state and clears when readings become unavailable", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const corners = ["front-left", "front-right", "rear-left", "rear-right"]
+    .map(corner => ({ dataset: { corner } }));
+  const overlay = element();
+  const elements = {};
+  const document = {
+    querySelector: () => overlay,
+    querySelectorAll: () => corners,
+    getElementById: id => elements[id] || (elements[id] = { textContent: "", addEventListener() {} })
+  };
+  const context = vm.createContext({
+    camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: class {}, setInterval: () => 1, console
+  });
+
+  vm.runInContext(script, context);
+
+  vm.runInContext('showOverlay({state:"acceptable", pitch:0.3, roll:0, perfectThreshold:0.2})', context);
+  assert.equal(overlay.dataset.severity, "acceptable");
+  assert.deepEqual(corners.map(corner => corner.dataset.level), ["high", "high", "low", "low"]);
+
+  vm.runInContext('showOverlay({state:"out_of_level", pitch:0.7, roll:0, perfectThreshold:0.2})', context);
+  assert.equal(overlay.dataset.severity, "out_of_level");
+
+  vm.runInContext('showOverlay({state:"sensor_error", pitch:null, roll:null, perfectThreshold:0.2})', context);
+  assert.equal(overlay.dataset.severity, "unavailable");
+  assert.ok(corners.every(corner => corner.dataset.level === "neutral"));
+});
+
+test("solar values display only for live data, including real zero values", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const document = {
+    querySelector: () => element(),
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = { textContent: "", addEventListener() {} })
+  };
+  const context = vm.createContext({
+    camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: class {}, setInterval: () => 1, console
+  });
+  vm.runInContext(script, context);
+  vm.runInContext('showSolar({status:"live", solarWatts:0, chargingAmps:2.5, batteryVolts:13.4, batteryPercent:null})', context);
+  assert.equal(elements["solar-watts"].textContent, "0 W");
+  assert.equal(elements["solar-amps"].textContent, "2.50 A");
+  assert.equal(elements["solar-volts"].textContent, "13.4 V");
+  assert.equal(elements["solar-percent"].textContent, "--");
+  vm.runInContext('showSolar({status:"disconnected", solarWatts:100, detail:"Lost connection"})', context);
+  assert.equal(elements["solar-watts"].textContent, "--");
+  assert.match(elements["solar-status"].textContent, /Lost connection/);
+});
+
+test("propane levels distinguish live, unreliable and stale readings", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const document = {
+    querySelector: () => element(),
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = element()),
+    createElement: element
+  };
+  const context = vm.createContext({
+    camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: class {}, setInterval: () => 1, console
+  });
+  vm.runInContext(script, context);
+  vm.runInContext('showPropane({tanks:[{id:1,status:"live",levelPercent:0,batteryPercent:15,temperatureC:0},{id:2,status:"unreliable",levelPercent:50,batteryPercent:80},{id:3,status:"waiting"}]})', context);
+  const cards = elements["propane-tanks"].children;
+  assert.equal(cards.length, 3);
+  assert.equal(cards[0].children[1].textContent, "0%");
+  assert.match(cards[0].children[3].textContent, /LOW/);
+  assert.equal(cards[0].children[4].textContent, "Sensor temperature: 0°C");
+  assert.equal(cards[1].children[1].textContent, "--");
+  assert.match(cards[1].children[2].textContent, /quality/);
+  vm.runInContext('showPropane({tanks:[{id:1,status:"stale",levelPercent:50,batteryPercent:10},{id:2,status:"not_configured"},{id:3,status:"waiting"}]})', context);
+  assert.equal(cards[0].children[1].textContent, "--");
+  assert.equal(cards[0].children[3].textContent, "");
+  assert.match(cards[1].children[2].textContent, /Select a sensor/);
+  vm.runInContext('showPropane({tanks:[{id:2,status:"live",levelPercent:45},{id:3,status:"live",levelPercent:67},{id:4,status:"waiting"}]})', context);
+  const renumbered = elements["propane-tanks"].children;
+  assert.deepEqual(renumbered.map(card => card.children[0].textContent), ["Tank 1 estimate", "Tank 2 estimate", "Tank 3 estimate"]);
+  assert.equal(renumbered[0].children[1].textContent, "45%");
+  assert.equal(renumbered[1].children[1].textContent, "67%");
+  vm.runInContext('showPropane({tanks:[]})', context);
+  assert.equal(elements["propane-tanks"].children.length, 0);
+  assert.equal(elements["no-tanks"].hidden, false);
+});
+
+test("dashboard hides disabled sources and requests a propane scan", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const document = {
+    querySelector: () => element(),
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = element()),
+    createElement: element
+  };
+  const requests = [];
+  const fetch = async (url, options) => { requests.push([url, JSON.parse(options.body)]); return { ok: true }; };
+  const context = vm.createContext({
+    camperOverlay, document, fetch, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: class {}, setInterval: () => 1, console
+  });
+  vm.runInContext(script, context);
+  vm.runInContext('show({hasSolar:false, hasPropane:true, state:"perfect", propane:{scanStatus:"sleeping"}})', context);
+  assert.equal(elements["solar-panel"].hidden, true);
+  assert.equal(elements["propane-panel"].hidden, false);
+  await vm.runInContext("refreshPropane()", context);
+  assert.deepEqual(requests[0], ["/api/command", { action: "scan_propane" }]);
+});
+
+test("custom image updates both the illustration and its overlay mask", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const overlay = element();
+  const document = {
+    querySelector: () => overlay,
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = element()),
+    createElement: element
+  };
+  const context = vm.createContext({
+    camperOverlay, document, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: class {}, setInterval: () => 1, console
+  });
+  vm.runInContext(script, context);
+  vm.runInContext("showImage(42)", context);
+  assert.equal(elements["camper-image"].src, "/Camper.png?v=42");
+  assert.equal(overlay.style.maskImage, 'url("/Camper.png?v=42")');
+  assert.equal(overlay.style.webkitMaskImage, 'url("/Camper.png?v=42")');
+});
+
+test("fallback failures retain readings and late polls cannot overwrite newer updates", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const document = {
+    querySelector: () => element(),
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = element()),
+    createElement: element
+  };
+  let now = 10000;
+  let socket;
+  class FakeWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 3;
+    constructor() { socket = this; this.readyState = FakeWebSocket.OPEN; }
+    close() { this.readyState = FakeWebSocket.CLOSED; }
+  }
+  const requests = [];
+  const fetch = () => new Promise((resolve, reject) => requests.push({ resolve, reject }));
+  const context = vm.createContext({
+    camperOverlay, document, fetch, location: { pathname: "/", protocol: "http:", host: "localhost" },
+    WebSocket: FakeWebSocket, Date: { now: () => now }, AbortController,
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
+    console: { error() {} }
+  });
+  vm.runInContext(script, context);
+  const status = pitch => JSON.stringify({
+    state: "perfect", pitch, roll: 0, perfectThreshold: 0.4,
+    solar: { status: "live", solarWatts: 42 }, propane: { tanks: [{id:1,status:"live",levelPercent:85}] }
+  });
+  socket.onmessage({ data: status(1) });
+  socket.readyState = FakeWebSocket.CLOSED;
+  socket.onclose();
+  assert.equal(elements.server.textContent, "Server connected");
+  now += 3000;
+  requests[0].reject(new Error("network unavailable"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(elements.pitch.textContent, "+1.0°");
+  assert.equal(elements["solar-watts"].textContent, "42 W");
+  assert.equal(elements["propane-tanks"].children[0].children[1].textContent, "85%");
+  assert.match(elements.server.textContent, /outdated/);
+  const polling = vm.runInContext("poll()", context);
+  socket.onmessage({ data: status(2) });
+  requests[1].resolve({ ok: true, json: async () => JSON.parse(status(1)) });
+  await polling;
+  assert.equal(elements.pitch.textContent, "+2.0°");
+  assert.equal(elements.server.textContent, "Server connected");
+});

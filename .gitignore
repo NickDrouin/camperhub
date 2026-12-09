@@ -1,0 +1,36 @@
+# Gradle
+.gradle/
+build/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Android Studio
+.idea/
+*.iml
+*.iws
+*.ipr
+local.properties
+
+# Node
+node_modules/
+dist/
+.vite/
+.env.local
+
+# IDE
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
+
+# Frontend build
+frontend/dist/
+frontend/build/
