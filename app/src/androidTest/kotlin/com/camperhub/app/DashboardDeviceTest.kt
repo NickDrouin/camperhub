@@ -7,6 +7,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -16,6 +18,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +32,27 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class DashboardDeviceTest {
+    @Test
+    fun nativeContentAvoidsSystemBarsWithoutActionBar() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                assertNull(activity.supportActionBar)
+                val content = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+                val insets = ViewCompat.getRootWindowInsets(content)
+                assertNotNull("Window insets not available", insets)
+                val safeArea = insets!!.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+                        WindowInsetsCompat.Type.ime()
+                )
+                assertEquals(safeArea.left, content.paddingLeft)
+                assertEquals(safeArea.top, content.paddingTop)
+                assertEquals(safeArea.right, content.paddingRight)
+                assertEquals(safeArea.bottom, content.paddingBottom)
+            }
+        }
+    }
+
     @Test
     fun thresholdSettingsTextHasContrastInLightAndDarkThemes() {
         val originalMode = AppCompatDelegate.getDefaultNightMode()

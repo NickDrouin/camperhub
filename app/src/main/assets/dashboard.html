@@ -52,6 +52,35 @@
     body.level .solar { display: none; }
     body.level .propane { display: none; }
     body.level .settings-link { display: none; }
+    @media (orientation: landscape) {
+      .overview {
+        height: calc(100vh - 2rem);
+        min-height: min-content;
+        display: grid;
+        grid-template-rows: auto minmax(min-content, 1fr);
+      }
+      .orientation {
+        display: grid;
+        min-height: min-content;
+        grid-template-columns: minmax(0, 1fr) min(35vw, 12.5rem);
+        grid-template-areas: "readings image" "status image" "legend image";
+        grid-template-rows: auto auto minmax(min-content, 1fr);
+        column-gap: 1.5rem;
+      }
+      .readings { grid-area: readings; margin: 0.75rem 0; }
+      .status { grid-area: status; }
+      .readings .card, .status { padding: 0.75rem; }
+      .camper-panel { display: contents; }
+      .camper-image { grid-area: image; min-height: 0; max-height: calc(100vh - 4rem); }
+      .camper-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+      .camper-overlay { -webkit-mask-size: contain; mask-size: contain; }
+      .camper-legend { grid-area: legend; align-self: start; margin-top: 0.5rem; }
+      .camper-legend h2 { margin-bottom: 0.25rem; }
+      .camper-legend div { display: inline-block; margin-right: 1rem; }
+      .camper-legend p { margin: 0.25rem 0 0; }
+      .value, body.level .value { font-size: clamp(1.5rem, min(8vw, 15vh), 5rem); }
+      .status, body.level .status { font-size: clamp(1.25rem, min(4vw, 7vh), 2.5rem); }
+    }
     @media (max-width: 500px) {
       .readings .card { padding: 0.75rem 0.5rem; }
       .value, body.level .value { font-size: clamp(1.5rem, 8vw, 2.5rem); }
@@ -61,27 +90,31 @@
 </head>
 <body>
 <main>
+  <div class="overview">
   <header><h1 id="title">CAMPER STATUS</h1><nav><a id="page-link" href="/level">Levelling view</a><a class="settings-link" href="/settings" aria-label="Settings" title="Settings">&#9881;</a></nav></header>
-  <section class="readings" aria-label="Camper orientation">
-    <div class="card"><div class="label">PITCH</div><div class="value" id="pitch">--</div></div>
-    <div class="card"><div class="label">ROLL</div><div class="value" id="roll">--</div></div>
-  </section>
-  <div class="card status" id="state" role="status">Connecting...</div>
-  <section class="camper-panel" aria-label="Camper height illustration">
-    <div class="camper-image">
-      <img id="camper-image" src="/Camper.png" alt="Camper viewed from above, front at the top and driver side on the left" width="250" height="624">
-      <div class="camper-overlay" aria-hidden="true">
-        <div class="corner" data-corner="front-left"></div><div class="corner" data-corner="front-right"></div>
-        <div class="corner" data-corner="rear-left"></div><div class="corner" data-corner="rear-right"></div>
+  <div class="orientation">
+    <section class="readings" aria-label="Camper orientation">
+      <div class="card"><div class="label">PITCH</div><div class="value" id="pitch">--</div></div>
+      <div class="card"><div class="label">ROLL</div><div class="value" id="roll">--</div></div>
+    </section>
+    <div class="card status" id="state" role="status">Connecting...</div>
+    <section class="camper-panel" aria-label="Camper height illustration">
+      <div class="camper-image">
+        <img id="camper-image" src="/Camper.png" alt="Camper viewed from above, front at the top and driver side on the left" width="250" height="624">
+        <div class="camper-overlay" aria-hidden="true">
+          <div class="corner" data-corner="front-left"></div><div class="corner" data-corner="front-right"></div>
+          <div class="corner" data-corner="rear-left"></div><div class="corner" data-corner="rear-right"></div>
+        </div>
       </div>
-    </div>
-    <div class="camper-legend">
-      <h2>Relative height</h2>
-      <div><span class="swatch high" aria-hidden="true"></span>High</div>
-      <div><span class="swatch low" aria-hidden="true"></span>Low</div>
-      <p id="overlay-summary" aria-live="polite">Waiting for a reading.</p>
-    </div>
-  </section>
+      <div class="camper-legend">
+        <h2>Relative height</h2>
+        <div><span class="swatch high" aria-hidden="true"></span>High</div>
+        <div><span class="swatch low" aria-hidden="true"></span>Low</div>
+        <p id="overlay-summary" aria-live="polite">Waiting for a reading.</p>
+      </div>
+    </section>
+  </div>
+  </div>
   <section class="solar" id="solar-panel" aria-label="Rover solar telemetry">
     <h2>Solar &amp; battery</h2>
     <p id="solar-status" role="status">Waiting for solar status...</p>
@@ -148,8 +181,7 @@
       if (level === "low") low.push(name.replace("-", " "));
     }
     const summary = !corners ? "No live reading." : high.length
-      ? "High: " + high.join(", ") + ". Low: " + low.join(", ") + "." +
-        (high.length + low.length < 4 ? " Other corners are unshaded." : "")
+      ? "High: " + high.join(", ") + ". Low: " + low.join(", ") + "."
       : "Within the perfect threshold.";
     if (byId("overlay-summary").textContent !== summary) byId("overlay-summary").textContent = summary;
   }

@@ -71,6 +71,9 @@ test("overlay severity follows live state and clears when readings become unavai
   vm.runInContext('showOverlay({state:"out_of_level", pitch:0.7, roll:0, perfectThreshold:0.2})', context);
   assert.equal(overlay.dataset.severity, "out_of_level");
 
+  vm.runInContext('showOverlay({state:"out_of_level", pitch:0.7, roll:0.7, perfectThreshold:0.2})', context);
+  assert.equal(elements["overlay-summary"].textContent, "High: front left. Low: rear right.");
+
   vm.runInContext('showOverlay({state:"sensor_error", pitch:null, roll:null, perfectThreshold:0.2})', context);
   assert.equal(overlay.dataset.severity, "unavailable");
   assert.ok(corners.every(corner => corner.dataset.level === "neutral"));
