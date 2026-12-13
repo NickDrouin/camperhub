@@ -17,7 +17,9 @@
     .card { background: #203036; border-radius: 0.75rem; padding: 1rem; }
     .label { font-size: clamp(1rem, 3vw, 1.5rem); color: #c5d5d0; }
     .value { font-size: clamp(2.5rem, 12vw, 6rem); font-weight: 700; line-height: 1.2; }
+    .value[data-stale="true"] { color: #ffb269; }
     .status { font-size: clamp(1.4rem, 5vw, 2.5rem); font-weight: 700; }
+    body.level.companion .status[data-connection-error="true"] { font-size: clamp(1rem, 3vw, 1.5rem); }
     .details { color: #c5d5d0; line-height: 1.6; overflow-wrap: anywhere; }
     .solar { margin-top: 0.75rem; }
     .solar h2 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.25rem; font-size: 1.2rem; }
@@ -75,6 +77,7 @@
     body.level .solar { display: none; }
     body.level .propane { display: none; }
     body.level .settings-link { display: none; }
+    body.level.companion .settings-link { display: inline; }
     @media (orientation: landscape) {
       body:not(.level) .overview { display: contents; }
       .overview {
@@ -170,12 +173,17 @@
 </main>
 <script src="/overlay.js"></script>
 <script>
-  const isLevel = location.pathname === "/level";
+  const companionMode = location.origin === "https://appassets.androidplatform.net";
+  const isLevel = companionMode || location.pathname === "/level";
   if (isLevel) {
     document.body.classList.add("level");
     document.getElementById("title").textContent = "LEVELLING";
     document.getElementById("page-link").textContent = "Dashboard";
     document.getElementById("page-link").href = "/";
+  }
+  if (companionMode) {
+    document.body.classList.add("companion");
+    document.getElementById("page-link").hidden = true;
   }
   const labels = {
     sensor_unavailable: "Sensor unavailable",
@@ -349,9 +357,15 @@
         ? "Sensor temperature: " + temperature + " degrees Celsius" : "Sensor temperature unavailable");
     }
   }
+  function showLevel(data) {
+    showOverlay(data);
+    byId("pitch").textContent = angle(data.pitch);
+    byId("roll").textContent = angle(data.roll);
+    byId("state").textContent = labels[data.state] || "Unknown sensor state";
+  }
   function show(data) {
     showImage(data.imageVersion);
-    showOverlay(data);
+    showLevel(data);
     showSolar(data.solar);
     showPropane(data.propane);
     byId("solar-panel").hidden = data.hasSolar === false;
@@ -361,9 +375,6 @@
       scan === "scan_error" ? "Scan failed; tap to retry." :
       scan === "bluetooth_off" ? "Bluetooth is off." :
       scan === "permission_required" ? "Nearby devices permission required." : "Tap to refresh";
-    byId("pitch").textContent = angle(data.pitch);
-    byId("roll").textContent = angle(data.roll);
-    byId("state").textContent = labels[data.state] || "Unknown sensor state";
     byId("server").textContent = "Server connected";
     byId("server").hidden = true;
   }
@@ -385,7 +396,7 @@
       byId("propane-action-message").textContent = "Could not refresh propane: " + error.message;
     }
   }
-  byId("propane-panel").addEventListener("click", refreshPropane);
+  if (!companionMode) byId("propane-panel").addEventListener("click", refreshPropane);
   let socket;
   let pollTimer;
   let retryTimer;
@@ -454,10 +465,37 @@
     socket.onerror = () => socket.close();
     socket.onclose = () => { reportConnectionFailure(); startPolling(); };
   }
-  setInterval(() => {
-    if (socket && socket.readyState === WebSocket.OPEN && Date.now() - lastMessage > 2500) socket.close();
-  }, 1000);
-  connect();
+  if (companionMode) {
+    byId("propane-scan-status").hidden = true;
+    byId("no-tanks").textContent = "No tanks configured on the host.";
+    document.querySelector(".settings-link").href = "camperhub://companion-settings";
+    window.companionUpdate = (data, fresh, message) => {
+      byId("pitch").dataset.stale = String(!!data && !fresh);
+      byId("roll").dataset.stale = String(!!data && !fresh);
+      byId("state").dataset.connectionError = String(!fresh);
+      if (!data) {
+        byId("server").hidden = false;
+        byId("server").textContent = message;
+        byId("pitch").textContent = "--";
+        byId("roll").textContent = "--";
+        byId("state").textContent = message;
+        showOverlay({});
+        return;
+      }
+      showLevel(data);
+      if (!fresh) {
+        showOverlay({});
+        byId("state").textContent = message;
+      }
+      byId("server").hidden = fresh;
+      byId("server").textContent = fresh ? "" : message;
+    };
+  } else {
+    setInterval(() => {
+      if (socket && socket.readyState === WebSocket.OPEN && Date.now() - lastMessage > 2500) socket.close();
+    }, 1000);
+    connect();
+  }
 </script>
 </body>
 </html>

@@ -74,9 +74,18 @@ class MainActivity : AppCompatActivity() {
         else AlertDialog.Builder(this).setMessage(R.string.propane_permission_required)
             .setPositiveButton(android.R.string.ok, null).show()
     }
+    private val sharingPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it } && result.size == 2) {
+            server?.setBluetoothSharing(true)
+        } else {
+            AlertDialog.Builder(this).setMessage(R.string.ble_sharing_permission_required)
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+    }
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (AppMode.isCompanion(this@MainActivity) || isFinishing) return
             val service = (binder as CamperHubService.LocalBinder).service
             server = service
             stateJob = lifecycleScope.launch {
@@ -97,6 +106,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppMode.isCompanion(this)) {
+            stopService(Intent(this, CamperHubService::class.java))
+            startActivity(Intent(this, CompanionActivity::class.java))
+            finish()
+            return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -132,6 +147,16 @@ class MainActivity : AppCompatActivity() {
                     if (current?.scheme == "http" && current.host == "localhost" && current.port == 8080 &&
                         current.path == "/settings" && request.url.toString() == "camperhub://nearby") {
                         nearbyPermissions.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
+                        return true
+                    }
+                    if (current?.scheme == "http" && current.host == "localhost" && current.port == 8080 &&
+                        current.path == "/settings" && request.url.toString() == "camperhub://sharing") {
+                        showBluetoothSharing()
+                        return true
+                    }
+                    if (current?.scheme == "http" && current.host == "localhost" && current.port == 8080 &&
+                        current.path == "/settings" && request.url.toString() == "camperhub://companion") {
+                        showCompanionModeConfirmation()
                         return true
                     }
                     return false
@@ -184,6 +209,52 @@ class MainActivity : AppCompatActivity() {
     private fun localPath(url: String): String? {
         val page = Uri.parse(url)
         return if (page.scheme == "http" && page.host == "localhost" && page.port == 8080) page.path else null
+    }
+
+    private fun showBluetoothSharing() {
+        val service = server
+        if (service == null) {
+            AlertDialog.Builder(this).setMessage(R.string.solar_service_unavailable)
+                .setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.ble_sharing_title)
+            .setMessage("${service.bluetoothSharingStatus}\n\n${getString(R.string.ble_sharing_description)}")
+            .setNegativeButton(android.R.string.cancel, null)
+        if (service.bluetoothSharingEnabled) {
+            dialog.setPositiveButton(R.string.ble_sharing_stop) { _, _ -> service.setBluetoothSharing(false) }
+        } else {
+            dialog.setPositiveButton(R.string.ble_sharing_start) { _, _ ->
+                sharingPermissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE))
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showCompanionModeConfirmation() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.companion_mode)
+            .setMessage(R.string.companion_mode_description)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.companion_mode) { _, _ ->
+                try {
+                    AppMode.setCompanion(this, true)
+                    stateJob?.cancel()
+                    if (serviceBound) {
+                        unbindService(serviceConnection)
+                        serviceBound = false
+                    }
+                    stopService(Intent(this, CamperHubService::class.java))
+                    serviceStarted = false
+                    startActivity(Intent(this, CompanionActivity::class.java))
+                    finish()
+                } catch (error: IllegalStateException) {
+                    Log.e(TAG, "Could not switch app mode", error)
+                    AlertDialog.Builder(this).setMessage(error.message)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+            }.show()
     }
 
     private fun startCamperHubService() {
@@ -295,12 +366,13 @@ class MainActivity : AppCompatActivity() {
         imageCallback = null
         stateJob?.cancel()
         if (serviceBound) unbindService(serviceConnection)
-        webView.destroy()
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
+        if (!::webView.isInitialized || AppMode.isCompanion(this)) return
         window.decorView.keepScreenOn = true
         if (localNetworkSettingsOpen) {
             localNetworkSettingsOpen = false

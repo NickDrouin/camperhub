@@ -74,4 +74,19 @@
     <string name="propane_scan_error">Bluetooth scan failed; retrying.</string>
     <string name="propane_duplicate">This sensor is already assigned to the other tank.</string>
     <string name="propane_save_failed">Could not save the propane sensor selection.</string>
+    <string name="ble_sharing_title">Bluetooth status sharing</string>
+    <string name="ble_sharing_description">Nearby Bluetooth devices can read all dashboard status, including network information, without pairing. Sharing stops when the service stops.</string>
+    <string name="ble_sharing_start">Start sharing</string>
+    <string name="ble_sharing_stop">Stop sharing</string>
+    <string name="ble_sharing_permission_required">Nearby devices permission is required for Bluetooth status sharing.</string>
+    <string name="companion_mode">Companion mode</string>
+    <string name="companion_mode_description">This phone will stop hosting its own dashboard and read status from a selected nearby CamperHub instead. Its calibration and device assignments will be preserved.</string>
+    <string name="companion_host_mode">Switch to host mode</string>
+    <string name="companion_host_description">Stop receiving Bluetooth status and run CamperHub on this phone?</string>
+    <string name="companion_find">Find host</string>
+    <string name="companion_disconnect">Disconnect</string>
+    <string name="companion_reconnect">Reconnect</string>
+    <string name="companion_scan_title">Select a CamperHub</string>
+    <string name="companion_scan_message">Scanning for nearby CamperHub services. Bluetooth does not authenticate hosts; only select a device you trust.</string>
+    <string name="companion_permission_required">Nearby devices permission is required to find and connect to a CamperHub.</string>
 </resources>

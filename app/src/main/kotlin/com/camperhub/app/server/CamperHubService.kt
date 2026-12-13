@@ -11,6 +11,8 @@ import android.os.Binder
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.camperhub.app.R
+import com.camperhub.app.ble.StatusGattServer
+import com.camperhub.app.ble.LevelProtocol
 import com.camperhub.app.propane.PropaneModule
 import com.camperhub.app.propane.PropaneTankState
 import com.camperhub.app.solar.SolarDevice
@@ -156,6 +158,11 @@ class CamperHubService : Service() {
     private var server: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     private lateinit var discovery: LocalDiscovery
     private lateinit var camperImage: CamperImageStore
+    private lateinit var statusGatt: StatusGattServer
+    @Volatile var bluetoothSharingStatus: String = "Bluetooth sharing off"
+        private set
+    @Volatile var bluetoothSharingEnabled: Boolean = false
+        private set
     private val binder = LocalBinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val port = 8080
@@ -190,11 +197,29 @@ class CamperHubService : Service() {
         telemetry.start()
         discovery = LocalDiscovery(this, port)
         camperImage = CamperImageStore(this)
+        statusGatt = StatusGattServer(this, ::statusJson, {
+            val reading = levellingEngine.reading.value
+            LevelProtocol.Reading(reading.state, reading.pitch, reading.roll, levellingEngine.configuredThresholds.perfect)
+        }) {
+            bluetoothSharingStatus = it
+            if (it != "Starting Bluetooth sharing" && it != "Bluetooth sharing active") {
+                bluetoothSharingEnabled = false
+            }
+        }
         startWebServer()
         discovery.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    fun setBluetoothSharing(enabled: Boolean) {
+        bluetoothSharingEnabled = enabled
+        if (enabled) statusGatt.start()
+        else {
+            statusGatt.stop()
+            bluetoothSharingStatus = "Bluetooth sharing off"
+        }
+    }
 
     private fun startWebServer() {
         val dashboard = assets.open("dashboard.html").bufferedReader().use { it.readText() }
@@ -444,6 +469,7 @@ class CamperHubService : Service() {
 
     override fun onDestroy() {
         try {
+            statusGatt.stop()
             discovery.stop()
             telemetry.stop()
         } finally {

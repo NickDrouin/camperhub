@@ -34,6 +34,8 @@
     <p id="address" class="details"></p>
     <p id="discovery" class="details"></p>
     <a href="/qr">Connect another device (QR code)</a>
+    <p id="sharing-container" hidden><a href="camperhub://sharing">Bluetooth status sharing</a></p>
+    <p id="mode-container" hidden><a href="camperhub://companion">Switch to companion mode</a></p>
   </section>
   <section>
     <h2>Camper image</h2>
@@ -82,6 +84,8 @@
 </main>
 <script>
   const byId = id => document.getElementById(id);
+  byId("sharing-container").hidden = !new URLSearchParams(location.search).has("host");
+  byId("mode-container").hidden = !new URLSearchParams(location.search).has("host");
   let loading = false;
   let thresholdsLoaded = false;
   let pending = false;

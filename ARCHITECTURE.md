@@ -80,6 +80,30 @@ dashboard uses the same image as its overlay mask. Transparent PNGs follow
 the silhouette; opaque images highlight the background too. Status carries
 an image version so connected clients reload both image and mask after changes.
 
+Experimental Bluetooth status sharing can be started from Settings on the
+host device. It advertises a read-only GATT service and serves paged
+`/api/status` snapshots to nearby clients without pairing or authentication;
+the snapshot includes network information. Sharing is off after a service
+restart and requires Nearby devices permission. This work is incomplete:
+Settings on the phone can switch to companion mode, stopping its local host
+service without deleting calibration or assignments. The companion scans for
+the service, connects to a user-selected host, and shows only a read-only
+levelling view. It reads a versioned 18-byte binary characteristic in one
+GATT operation, waiting 250 ms after each response before the next request;
+actual update rates depend on the connection. Pitch and roll retain their last
+values in amber when disconnected or after three seconds without a fresh
+reading, and the height overlay is cleared. The companion retries the selected
+device while open; after it is closed, select the host again. Its camper image
+is the bundled default, not the host's custom image. Find host, disconnect or
+reconnect, and switch to host mode are available from the companion's gear
+menu. BLE does not authenticate
+the host, so only select a trusted device. Android Auto integration is not
+implemented. The previous full-status GATT characteristics remain available
+for older clients and still expose network information. The user reported
+successful live updates and amber stale readings on the Pixel/S22 connection;
+the update rate has not been measured. Simultaneous solar and propane operation
+with the compact transport remains to be verified.
+
 Community protocol references: [renogy-bt](https://github.com/cyrils/renogy-bt)
 and [ESPHome Mopeka Pro](https://esphome.io/components/sensor/mopeka_pro_check/).
 Their descriptions do not establish compatibility or accuracy for this

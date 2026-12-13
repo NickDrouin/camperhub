@@ -187,6 +187,60 @@ test("dashboard hides disabled sources and requests a propane scan", async () =>
   assert.deepEqual(requests[0], ["/api/command", { action: "scan_propane" }]);
 });
 
+test("companion levelling view keeps outdated readings amber without a live overlay", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const elements = {};
+  const overlay = element();
+  const settings = element();
+  let clicks = 0;
+  const document = {
+    body: { classList: { add() {} } },
+    querySelector: selector => selector === ".settings-link" ? settings : overlay,
+    querySelectorAll: () => [],
+    getElementById: id => elements[id] || (elements[id] = element()),
+    createElement: element
+  };
+  const propanePanel = document.getElementById("propane-panel");
+  propanePanel.addEventListener = () => clicks++;
+  const window = {};
+  const context = vm.createContext({
+    camperOverlay, document, window, location: { pathname: "/", origin: "https://appassets.androidplatform.net" },
+    WebSocket: class { constructor() { throw new Error("Unexpected WebSocket"); } },
+    console
+  });
+  vm.runInContext(script, context);
+  assert.equal(clicks, 0);
+  assert.equal(settings.href, "camperhub://companion-settings");
+  assert.equal(elements["propane-scan-status"].hidden, true);
+  assert.equal(elements["page-link"].hidden, true);
+  window.companionUpdate({
+    state: "perfect", pitch: 1, roll: 0, perfectThreshold: 0.2
+  }, true, "");
+  assert.equal(elements.pitch.textContent, "+1.0°");
+  assert.equal(elements.roll.textContent, "0.0°");
+  assert.equal(elements.pitch.dataset.stale, "false");
+  window.companionUpdate({ state: "perfect", pitch: 1, roll: 0, perfectThreshold: 0.2 }, false, "Disconnected");
+  assert.equal(elements.pitch.textContent, "+1.0°");
+  assert.equal(elements.roll.textContent, "0.0°");
+  assert.equal(elements.pitch.dataset.stale, "true");
+  assert.equal(elements.roll.dataset.stale, "true");
+  assert.equal(elements.state.textContent, "Disconnected");
+  assert.equal(elements.state.dataset.connectionError, "true");
+  assert.equal(overlay.dataset.severity, "unavailable");
+  window.companionUpdate({ state: "acceptable", pitch: -0.5, roll: 0.1, perfectThreshold: 0.2 }, true, "");
+  assert.equal(elements.pitch.dataset.stale, "false");
+  assert.equal(elements.pitch.textContent, "-0.5°");
+  assert.equal(elements.state.dataset.connectionError, "false");
+  assert.equal(overlay.dataset.severity, "acceptable");
+  window.companionUpdate(null, false, "Disconnected");
+  assert.equal(elements.pitch.textContent, "--");
+  assert.equal(elements.roll.textContent, "--");
+  assert.equal(elements.state.textContent, "Disconnected");
+  assert.equal(elements.server.textContent, "Disconnected");
+  assert.equal(elements.server.hidden, false);
+});
+
 test("custom image updates both the illustration and its overlay mask", () => {
   const html = fs.readFileSync(path.join(__dirname, "../../main/assets/dashboard.html"), "utf8");
   const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
