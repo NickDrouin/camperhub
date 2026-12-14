@@ -7,17 +7,32 @@ intent and [DEVELOPMENT.md](DEVELOPMENT.md) for development and tests.
 ## Current structure
 
 ```text
-Android sensors -> LevellingEngine -> LevellingModule --+
-Rover / BT-1 -> BLE GATT / Modbus -> SolarModule        +-> TelemetryHub
-Mopeka broadcasts -> BLE scanner -> PropaneModule ------+       |
-                                                                v
-             MainActivity <-> foreground CamperHubService / Ktor :8080
-                |                 |                  |
-          local WebView      HTTP / WebSocket     JmDNS + QR
-                                     |
-                           local browser clients
+Pixel host
+  Android sensors -> LevellingEngine -> LevellingModule --+
+  Rover / BT-1 -> BLE GATT / Modbus -> SolarModule       +-> TelemetryHub
+  Mopeka broadcasts -> BLE scanner -> PropaneModule -------+       |
+                                                                 v
+  MainActivity <-> foreground CamperHubService -> Ktor :8080 -> local browsers
+       |                    |                      HTTP / WebSocket
+  local WebView             +-> JmDNS + QR
+                            |
+        LevellingEngine ----+-> optional StatusGattServer
+        TelemetryHub -------+   compact levelling + legacy paged status
+                                          |
+                                   BLE (read-only data)
+                                          v
+Companion phone                    StatusReceiver
+                                          |
+                                 CompanionConnection
+                                  /               \
+                   CompanionActivity          CamperCarService
+                    local WebView             CarLevelScreen
+                                                    |
+                                             Android Auto host
 ```
 
+- This diagram describes the current source tree. The `v1.1.3` tag contains
+  the BLE companion but predates the Android Auto implementation.
 - [`MainActivity`](app/src/main/kotlin/com/camperhub/app/MainActivity.kt)
   hosts the WebView, starts/binds the service, and exposes native mount,
   level and permission actions on the Pixel.
@@ -50,6 +65,14 @@ Mopeka broadcasts -> BLE scanner -> PropaneModule ------+       |
 - [`LocalDiscovery`](app/src/main/kotlin/com/camperhub/app/server/LocalDiscovery.kt)
   advertises via JmDNS on the selected Wi-Fi or Pixel/AOSP-style hotspot
   interface. QR uses the selected IP address, not mDNS.
+- [`StatusGattServer`](app/src/main/kotlin/com/camperhub/app/ble/StatusGattServer.kt)
+  serves compact levelling and legacy paged status over optional BLE sharing.
+  The phone's [`StatusReceiver`](app/src/main/kotlin/com/camperhub/app/ble/StatusReceiver.kt)
+  is shared through [`CompanionConnection`](app/src/main/kotlin/com/camperhub/app/ble/CompanionConnection.kt)
+  by [`CompanionActivity`](app/src/main/kotlin/com/camperhub/app/CompanionActivity.kt)
+  and [`CarLevelScreen`](app/src/main/kotlin/com/camperhub/app/car/CarLevelScreen.kt).
+  [`CamperCarService`](app/src/main/kotlin/com/camperhub/app/car/CamperCarService.kt)
+  provides the Android Auto session; the phone WebView is not projected.
 - [`dashboard.html`](app/src/main/assets/dashboard.html) serves `/` and
   `/level`; [`settings.html`](app/src/main/assets/settings.html) and
   [`qr.html`](app/src/main/assets/qr.html) are also bundled assets. The
@@ -93,16 +116,39 @@ GATT operation, waiting 250 ms after each response before the next request;
 actual update rates depend on the connection. Pitch and roll retain their last
 values in amber when disconnected or after three seconds without a fresh
 reading, and the height overlay is cleared. The companion retries the selected
-device while open; after it is closed, select the host again. Its camper image
-is the bundled default, not the host's custom image. Find host, disconnect or
-reconnect, and switch to host mode are available from the companion's gear
-menu. BLE does not authenticate
-the host, so only select a trusted device. Android Auto integration is not
-implemented. The previous full-status GATT characteristics remain available
+device while open. Its selected host and last readings are retained in memory
+after the last listener closes; reopening reconnects unless explicitly
+disconnected. A process restart requires selecting the host again. Its camper
+image is the bundled default, not the host's custom image. Find host,
+disconnect or reconnect, and switch to host mode are available from the
+companion's gear menu. BLE does not authenticate the host, so only select a
+trusted device.
+The previous full-status GATT characteristics remain available
 for older clients and still expose network information. The user reported
 successful live updates and amber stale readings on the Pixel/S22 connection;
 the update rate has not been measured. Simultaneous solar and propane operation
 with the compact transport remains to be verified.
+
+The Android Auto projection registers a read-only IoT-category Car App
+Library service and shows pitch, roll, levelling state, high/low direction and
+connection in a pane. On Car API 4+ it includes the bundled camper image with
+high/low quadrants using the phone's threshold and sign rules; older hosts show
+text. The image clears its shading when readings are unavailable or stale. The
+screen requests updates once per second; the host may throttle what is
+actually displayed. The phone and car screen share the companion receiver
+while either is open; select a host and grant permissions on the phone when
+safe. The selection is not persisted across process death. The car screen
+marks old values and does not display a stale level state as current. Host
+mode displays setup instructions rather than starting host telemetry in the
+car. Only Android Auto projection is registered, not Android
+Automotive OS. The IoT category is provisional: eligibility for this read-only
+use and Google Play distribution have not been established. Desktop Head Unit,
+real head unit and field behavior have not been verified.
+
+Car App Library 1.8.0-rc01 is deliberately used rather than stable 1.7.0
+because its [release notes](https://developer.android.com/jetpack/androidx/releases/car-app)
+include a security fix; it is a release candidate. The car host validator uses
+the library's signature allowlist, not the unrestricted development validator.
 
 Community protocol references: [renogy-bt](https://github.com/cyrils/renogy-bt)
 and [ESPHome Mopeka Pro](https://esphome.io/components/sensor/mopeka_pro_check/).
@@ -114,6 +160,7 @@ particular installation.
 | Route | Purpose |
 | --- | --- |
 | `/`, `/level`, `/settings`, `/qr` | Dashboard, levelling, settings and connection pages |
+| `/overlay.js`, `/Camper.png` | Levelling overlay script and current camper image |
 | `/health` | Plain-text server health |
 | `/api/status` | Levelling, network, solar, propane and enablement snapshot |
 | `/ws` | Read-only status stream, normally every 250 ms |
@@ -139,6 +186,8 @@ checks do not make an untrusted network safe.
 | Solar | Read-only Rover/BT-1 communication, discovery/selection, enablement and reconnection. The Pixel received live values from the unpaired BT-1. | Compare fields and percentage with the controller or an instrument; confirm range, other-client coexistence, model compatibility and field behavior. |
 | Propane | Passive Mopeka decoding, configurable tank list, scheduled/manual scans, quality, battery estimate, freshness and enablement. On the earlier fixed-slot implementation, Tank A was received at an estimated 85%, including alongside solar and after restart; a one-minute window stopped and retained its reading. | Verify the new list with actual sensors, a second sensor, comparison with the official app/tanks, reception through the camper, missed broadcasts and long-term sleeping-device alarm timing. |
 | Appliance lifecycle | Foreground service and persisted configuration; service/app restart and initial connectivity checks. | Power loss, reboot, sustained running, recovery and fully offline field tests. No boot receiver is implemented; auto-start is optional. |
+| BLE companion | User reported live Pixel/S22 levelling and amber stale readings with the 1.1.3 companion. | Compact transport update rate, coexistence with solar and propane, and the current shared-receiver lifecycle and reconnection changes on hardware. |
+| Android Auto | Projected read-only companion levelling interface and registration. | IoT-category eligibility, DHU and actual vehicle behavior, freshness presentation and phone/car lifecycle on hardware. |
 
 Version 1.0.1 was owner-approved as feature-complete, not field-tested.
 Version 1.1.1 is owner-reported as functionally tested, but not field-tested.

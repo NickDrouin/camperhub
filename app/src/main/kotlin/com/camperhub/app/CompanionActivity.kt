@@ -28,6 +28,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.camperhub.app.ble.StatusReceiver
 import com.camperhub.app.ble.StatusFreshness
+import com.camperhub.app.ble.CompanionConnection
 import com.camperhub.app.server.CamperHubService
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -66,7 +67,7 @@ class CompanionActivity : AppCompatActivity(), StatusReceiver.Listener {
             return
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        receiver = StatusReceiver(this, this)
+        receiver = CompanionConnection.acquire(this, this)
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.useWideViewPort = true
@@ -137,7 +138,7 @@ class CompanionActivity : AppCompatActivity(), StatusReceiver.Listener {
             setOnItemClickListener { _, _, position, _ ->
                 val selected = devices.getOrNull(position) ?: return@setOnItemClickListener
                 scanDialog?.dismiss()
-                receiver.selectDevice(selected.address)
+                CompanionConnection.selectDevice(selected.address)
             }
         }
         val content = LinearLayout(this).apply {
@@ -182,7 +183,7 @@ class CompanionActivity : AppCompatActivity(), StatusReceiver.Listener {
             .setAdapter(adapter) { _, selected ->
                 when (selected) {
                     0 -> permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
-                    1 -> if (reconnect) receiver.reconnect() else receiver.disconnect()
+                    1 -> if (reconnect) CompanionConnection.reconnect() else CompanionConnection.disconnect()
                     2 -> confirmHostMode()
                 }
             }
@@ -199,7 +200,7 @@ class CompanionActivity : AppCompatActivity(), StatusReceiver.Listener {
     private fun switchToHost() {
         try {
             AppMode.setCompanion(this, false)
-            receiver.close()
+            CompanionConnection.disconnect()
             startActivity(Intent(this, MainActivity::class.java))
             finish()
         } catch (error: IllegalStateException) {
@@ -285,7 +286,7 @@ class CompanionActivity : AppCompatActivity(), StatusReceiver.Listener {
         destroyed = true
         handler.removeCallbacks(refresh)
         scanDialog?.dismiss()
-        if (::receiver.isInitialized) receiver.close()
+        if (::receiver.isInitialized) CompanionConnection.release(this)
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }

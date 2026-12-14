@@ -1,7 +1,7 @@
 # CamperHub product specification
 
-**Scope:** the existing 1.0.1 levelling baseline and the agreed 1.1.1
-telemetry. Requirements describe the intended product;
+**Scope:** the levelling baseline, telemetry, and optional companion and
+Android Auto levelling interfaces. Requirements describe the intended product;
 [architecture and status](ARCHITECTURE.md) records what is implemented and
 verified. The 1.0.1 baseline remains owner-approved as feature-complete but
 not field-tested.
@@ -13,11 +13,12 @@ Pixel 3 with Android 12. The camper body, not the truck chassis, is the
 levelling reference. The Pixel provides a local dashboard and telemetry
 server. Other devices use a browser over local Wi-Fi or the Pixel hotspot;
 no companion app, account, cloud service, cellular connection, Internet, or
-Google service is required for core operation.
+Google service is required for core operation. A companion phone and Android
+Auto are optional alternatives for read-only levelling access.
 
 The app must support an arbitrarily oriented mount. It should remain useful
-during campsite scouting and jack adjustment as well as as an at-a-glance
-wall display. Integrations must fit a shared telemetry framework rather than
+for campsite scouting and jack adjustment and as an at-a-glance wall display.
+Integrations must fit a shared telemetry framework rather than
 requiring a levelling redesign.
 
 ## Levelling and calibration
@@ -75,6 +76,18 @@ requiring a levelling redesign.
   enablement, and device assignments, and request scans. There is currently
   no authentication or encryption: use a trusted network and never expose
   the server to the Internet. Remote clients cannot grant Pixel permissions.
+- Optionally share levelling with a companion phone over BLE after explicitly
+  selecting a host. Show only levelling on the companion and its Android Auto
+  screen; host selection and permissions are handled on the phone when safe.
+  Keep the last angles visibly outdated on disconnection or stale data,
+  rather than replacing them with zero. BLE does not authenticate the host;
+  select only a trusted device. Android Auto must not control jacks or perform
+  calibration. Where supported, display the camper with high/low quadrants;
+  clear the shading when data is not fresh. The car display should remain
+  available while scouting slowly, without requiring the vehicle to be
+  parked. A one-second refresh is the initial target; actual displayed
+  latency must be verified. Availability is subject to platform and
+  distribution rules.
 
 ## Solar and battery telemetry
 
@@ -125,6 +138,7 @@ their broadcast interval, or hardcode device addresses.
   the solar connection and other uses need it.
 - Compare estimates against the tanks and official Mopeka app. A reading is
   not a substitute for an independent safety or refill decision.
+
 ## Reliability, scope and acceptance
 
 The appliance should handle charging interruptions, maintain or recover its

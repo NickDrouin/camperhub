@@ -33,12 +33,37 @@ node --test .\app\src\test\js\overlay.test.js .\app\src\test\js\qr.test.js .\app
 
 The Android test APK is compiled, **not run**, by `assembleDebugAndroidTest`.
 Run the smallest relevant tests during development; the commands above cover
-the current JVM and browser suites. Linux/macOS users can use `./gradlew`.
+the current JVM and browser suites. Build the debug APK after code changes.
+Linux/macOS users can use `./gradlew`.
 To run lint separately:
 
 ```powershell
 .\gradlew.bat :app:lintDebug
 ```
+
+## Android Auto
+
+The optional projected car screen uses the phone's companion connection; it
+does not host levelling or expose dashboard controls. Set up the devices when
+safe: enable sharing on the host, select companion mode on the phone, grant
+Nearby devices permission and select the trusted host in Settings. Selection is
+retained only in memory and must be repeated after the app process ends.
+Returning to the screen reconnects unless the user explicitly disconnected.
+The screen is intended to remain visible while scouting slowly; this has not
+been verified in a vehicle. Never change the Pixel's settings or install on
+either phone without approval.
+
+For development, follow Google's [Desktop Head Unit instructions](https://developer.android.com/training/cars/testing/dhu)
+and verify setup, image colours and quadrant direction, update timing,
+stale/disconnected readings, and closing and reopening both the phone and car
+screens. Compare the image with the phone's levelling view. Check the text-only
+fallback on Car API levels below 4. Follow the device-safety rules
+below; avoid replacing existing ADB forwards. For real vehicles, Google
+requires a trusted installation source such as Play Internal App Sharing or
+an internal test track. Android Auto's unknown-sources option does not apply
+to Car App Library apps. See [Android Auto testing](https://developer.android.com/training/cars/testing).
+The IoT category is provisional and Play eligibility is not established.
+Neither DHU nor a vehicle head unit has yet been validated.
 
 ## GitHub Releases
 

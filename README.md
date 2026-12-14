@@ -2,8 +2,9 @@
 
 CamperHub is an offline-first Android appliance for a wall-mounted Pixel 3. It
 shows camper levelling and experimental solar and propane telemetry locally
-and serves the same information to nearby browsers without a companion app
-or cloud service.
+and serves the same information to nearby browsers without requiring a
+companion app or cloud service. An optional Android companion receives
+read-only levelling over Bluetooth.
 
 ## Install CamperHub
 
@@ -33,17 +34,20 @@ rejects an update, do not uninstall the existing app without first preserving
 your settings and calibration: a debug build or an APK signed with a
 different key cannot normally be updated in place.
 
-**Status:** Version 1.1.1 is functionally tested, but not field-tested.
-Levelling, the telemetry framework, Rover/BT-1 solar and Mopeka propane
-monitoring are implemented, with hardware and field validation still
-outstanding. Version 1.0.1 was owner-approved as feature-complete, not
-field-tested. See
+**Status:** The `v1.1.3` tag includes the BLE levelling companion; the owner
+reported live Pixel/S22 readings and stale-data indication. The Android Auto
+implementation in the current source tree is newer than that tag and has not
+been tested on a head unit. Version 1.1.1 was reported functionally tested,
+but not field-tested; hardware and field validation remain outstanding. See
 [architecture and status](ARCHITECTURE.md#feature-status) for evidence and
 open work.
 
 **Trust boundary:** the server uses unauthenticated HTTP and listens on all
 interfaces. Anyone who can reach it can view data and change settings. Use a
 trusted local network; do not expose port 8080 to the Internet.
+Optional Bluetooth sharing also has no authentication or encryption: nearby
+clients can read dashboard status, including network information, without
+pairing. Select only a trusted host.
 
 ## Use the appliance
 
@@ -61,6 +65,25 @@ trusted local network; do not expose port 8080 to the Internet.
 Readings are estimates, not safety instruments. Rover battery percentage is
 not the shunt's whole-bank state of charge. Propane readings must be compared
 with the tanks and Mopeka app before relying on them.
+
+## Optional BLE companion and Android Auto
+
+1. In Settings on the camper phone, open **Bluetooth status sharing**, grant
+   Nearby devices permission and start sharing. Sharing stops when the host
+   service stops.
+2. Install CamperHub on the companion phone. In its Settings, select
+   **Switch to companion mode**, then use the gear to **Find host** and
+   select the trusted camper phone. This stops hosting on the companion phone
+   without deleting its calibration or device assignments.
+3. The companion displays levelling only. Its gear provides Find host,
+   Disconnect or Reconnect, and Switch to host mode. Stale or disconnected
+   readings remain visible in amber, without live height shading. The BLE
+   link does not require the two phones to share a Wi-Fi network.
+4. The current source also registers an experimental Android Auto screen
+   using the same BLE connection. It shows read-only levelling and, on
+   supported hosts, a shaded camper image. Its real-car availability and
+   display behavior remain unverified; see the
+   [Android Auto guide](DEVELOPMENT.md#android-auto).
 
 ## Documentation map
 

@@ -149,14 +149,44 @@ class StatusReceiver(context: Context, private val listener: Listener) : AutoClo
         connectSelected()
     }
 
+    /** Restores only a previously selected device retained in this process. */
+    internal fun restoreSelection(previous: State, reconnect: Boolean) = dispatch {
+        val device = checkNotNull(previous.device)
+        update(previous.copy(connection = Connection.DISCONNECTED, freshness =
+            if (previous.reading == null) Freshness.UNAVAILABLE else Freshness.STALE,
+            error = null, detail = null, scanning = false))
+        if (reconnect && restoreDevice(device)) connectSelected()
+    }
+
     /** Reconnects only the previously selected device, if any. */
     fun reconnect() = dispatch {
-        if (selected == null) {
+        val device = state.device
+        if (selected == null && device == null) {
             report(Error.CONNECTION_FAILED, "No device selected")
         } else {
             cancelConnection()
             markDisconnected()
-            connectSelected()
+            if (selected != null || (device != null && restoreDevice(device))) connectSelected()
+        }
+    }
+
+    private fun restoreDevice(device: Device): Boolean {
+        if (!permissions()) return false
+        return try {
+            val adapter = manager?.adapter
+            if (adapter == null) {
+                report(Error.BLUETOOTH_UNAVAILABLE, "Bluetooth is unavailable")
+                false
+            } else {
+                selected = adapter.getRemoteDevice(device.address)
+                true
+            }
+        } catch (_: SecurityException) {
+            report(Error.PERMISSION_REQUIRED, "Bluetooth permission denied")
+            false
+        } catch (error: IllegalArgumentException) {
+            report(Error.CONNECTION_FAILED, "Saved Bluetooth device is invalid: ${error.message}")
+            false
         }
     }
 
