@@ -31,8 +31,9 @@ Companion phone                    StatusReceiver
                                              Android Auto host
 ```
 
-- This diagram describes the current source tree. The `v1.1.3` tag contains
-  the BLE companion but predates the Android Auto implementation.
+- This diagram describes version 1.1.5 and the current source tree. The
+  `v1.1.3` tag contains the BLE companion but predates the Android Auto
+  implementation.
 - [`MainActivity`](app/src/main/kotlin/com/camperhub/app/MainActivity.kt)
   hosts the WebView, starts/binds the service, and exposes native mount,
   level and permission actions on the Pixel.

@@ -34,11 +34,11 @@ rejects an update, do not uninstall the existing app without first preserving
 your settings and calibration: a debug build or an APK signed with a
 different key cannot normally be updated in place.
 
-**Status:** The `v1.1.3` tag includes the BLE levelling companion; the owner
-reported live Pixel/S22 readings and stale-data indication. The Android Auto
-implementation in the current source tree is newer than that tag and has not
-been tested on a head unit. Version 1.1.1 was reported functionally tested,
-but not field-tested; hardware and field validation remain outstanding. See
+**Status:** Version 1.1.5 includes the BLE levelling companion and experimental
+Android Auto support. The owner reported live Pixel/S22 readings and stale-data
+indication with version 1.1.3; Android Auto has not been tested on a head unit.
+Version 1.1.1 was reported functionally tested, but not field-tested; hardware
+and field validation remain outstanding. See
 [architecture and status](ARCHITECTURE.md#feature-status) for evidence and
 open work.
 
